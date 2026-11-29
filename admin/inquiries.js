@@ -1,6 +1,6 @@
 /**
  * Admin Inquiries - view contact form submissions.
- * Uses backend /api/contact-inquiries (Supabase first, local fallback).
+ * Uses backend /api/admin/contact-inquiries (admin session; Supabase first, local fallback).
  */
 window.renderAdmininquiries = function (container) {
   if (!container) return;
