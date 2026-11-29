@@ -2485,14 +2485,16 @@ app.post('/api/member-pricing/status', async (req, res) => {
   }
 });
 
-app.get('/api/contact-inquiries', async (req, res) => {
+async function listContactInquiries(req, res) {
   if (supabase) {
     try {
-      const result = await supabase
-        .from('contact_inquiries')
-        .select('inquiry_id,name,email,phone,car_model_interest,message,created_at')
-        .order('created_at', { ascending: false })
-        .limit(500);
+      const base = 'inquiry_id,name,email,phone,car_model_interest,message,created_at';
+      const query = function (cols) {
+        return supabase.from('contact_inquiries').select(cols).order('created_at', { ascending: false }).limit(500);
+      };
+      // replied_at / last_reply come from a later migration; fall back if it has not run yet.
+      let result = await query(base + ',replied_at,last_reply');
+      if (result.error) result = await query(base);
       if (!result.error) {
         const data = (result.data || []).map(function (r) {
           return {
@@ -2502,7 +2504,9 @@ app.get('/api/contact-inquiries', async (req, res) => {
             phone: r.phone || null,
             car_model_interest: r.car_model_interest || null,
             message: r.message || null,
-            created_at: r.created_at || null
+            created_at: r.created_at || null,
+            replied_at: r.replied_at || null,
+            last_reply: r.last_reply || null
           };
         });
         return res.json({ data: data, source: 'supabase' });
@@ -2514,6 +2518,21 @@ app.get('/api/contact-inquiries', async (req, res) => {
   }
   const inquiries = readInquiriesStore();
   return res.json({ data: inquiries, source: 'local' });
+}
+
+// Inquiries hold customer contact details, so both routes need an admin session.
+app.get('/api/contact-inquiries', requireAdminSession, listContactInquiries);
+app.get('/api/admin/contact-inquiries', listContactInquiries);
+
+app.post('/api/admin/contact-inquiries/:id/reply', async (req, res) => {
+  try {
+    const InquiryReply = require('./lib/inquiry-reply.js');
+    const result = await InquiryReply.sendInquiryReply(supabase, String(req.params.id || ''), req.body || {}, process.env);
+    return res.status(result.status).json(result.json);
+  } catch (err) {
+    console.error('POST /api/admin/contact-inquiries/:id/reply error:', err);
+    return res.status(500).json({ error: 'Failed to send reply.' });
+  }
 });
 
 function formatSizeLabel(size) {
