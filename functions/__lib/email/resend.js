@@ -12,7 +12,8 @@ function getEmailConfig(env) {
   return {
     apiKey: env.RESEND_API_KEY || '',
     from: env.RESEND_FROM_EMAIL || DEFAULT_FROM,
-    replyTo: env.RESEND_REPLY_TO || DEFAULT_REPLY_TO
+    replyTo: env.RESEND_REPLY_TO || DEFAULT_REPLY_TO,
+    copyTo: env.EMAIL_COPY_TO || env.RESEND_REPLY_TO || DEFAULT_REPLY_TO
   };
 }
 
@@ -38,13 +39,21 @@ export async function sendEmail({ env, to, subject, html }) {
   const resend = new Resend(config.apiKey);
   const recipients = Array.isArray(to) ? to : [String(to)];
 
-  const { data, error } = await resend.emails.send({
+  const payload = {
     from: config.from,
     replyTo: config.replyTo,
     to: recipients,
     subject: String(subject),
     html: String(html)
+  };
+  // BCC the store inbox on every email, matching lib/email.js. EMAIL_COPY_TO=off stops it.
+  const copyTo = String(config.copyTo || '').trim();
+  const isRecipient = recipients.some(function (addr) {
+    return String(addr).trim().toLowerCase() === copyTo.toLowerCase();
   });
+  if (copyTo && copyTo.toLowerCase() !== 'off' && !isRecipient) payload.bcc = [copyTo];
+
+  const { data, error } = await resend.emails.send(payload);
 
   if (error) {
     throw new Error(
