@@ -467,6 +467,7 @@ window.renderAdminorders = function (container) {
           '<div class="ship-actions">' +
           '<button type="button" class="admin-btn-primary" id="orderSaveBtn">Save &amp; notify</button>' +
           '<button type="button" class="admin-btn-secondary" id="orderResendBtn">Resend shipping email</button>' +
+          '<button type="button" class="admin-btn-secondary" id="orderConfirmBtn">Send order confirmation</button>' +
           '</div>' +
           '<p id="orderSaveMsg" class="admin-muted"></p>' +
           '<p id="orderShippingNote" class="ship-log" hidden></p>',
@@ -599,6 +600,35 @@ window.renderAdminorders = function (container) {
     if (resendBtn) {
       resendBtn.addEventListener('click', function () {
         saveFulfillment(true);
+      });
+    }
+    var confirmBtn = document.getElementById('orderConfirmBtn');
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', function () {
+        var msg = document.getElementById('orderSaveMsg');
+        if (!order.customer_email) {
+          if (msg) msg.textContent = 'This order has no customer email.';
+          return;
+        }
+        if (!window.confirm('Email an order confirmation to ' + order.customer_email + '?')) return;
+        confirmBtn.disabled = true;
+        if (msg) msg.textContent = 'Sending order confirmation...';
+        fetch('/api/admin/orders/' + encodeURIComponent(order.id) + '/send-confirmation', { method: 'POST' })
+          .then(function (r) {
+            return r.json().catch(function () { return {}; }).then(function (body) {
+              return { ok: r.ok, body: body };
+            });
+          })
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.body.error || 'Failed to send order confirmation.');
+            if (msg) msg.textContent = (res.body.email && res.body.email.message) || 'Order confirmation sent.';
+          })
+          .catch(function (err) {
+            if (msg) msg.textContent = err && err.message ? err.message : 'Failed to send order confirmation.';
+          })
+          .then(function () {
+            confirmBtn.disabled = false;
+          });
       });
     }
     loadShippingNote(order.id);

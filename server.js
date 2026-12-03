@@ -2552,12 +2552,21 @@ function formatLunevaKitLabel(slug, size) {
   return rawSize || 'LUNEVA kit';
 }
 
+const JPG_ONLY_PRODUCT_IMAGES = [
+  'audi-r8-gt3',
+  'c-lamborghini-oragne',
+  'custom-led-car-wall-art',
+  'mercedes-benz-g63-double-tail-2'
+];
+
 function formatProductImageUrl(slug) {
   const s = String(slug || '').trim();
   if (!s) return '';
   if (s.indexOf('luneva-') === 0) {
     return '/luneva/assets/' + s.replace(/^luneva-/, '') + '/hero.png';
   }
+  // These products only have a .jpg hero image.
+  if (JPG_ONLY_PRODUCT_IMAGES.indexOf(s) >= 0) return '/Image/' + s + '-1-on.jpg';
   return '/Image/' + s + '-1-on.webp';
 }
 
@@ -3802,6 +3811,18 @@ app.get('/api/admin/orders/:id/shipping', requireAdminSession, async (req, res) 
   } catch (err) {
     console.error('GET /api/admin/orders/:id/shipping error:', err);
     return res.status(500).json({ error: err.message || 'Failed to load shipping notice' });
+  }
+});
+
+app.post('/api/admin/orders/:id/send-confirmation', requireAdminSession, async (req, res) => {
+  if (!supabase) return res.status(503).json({ error: 'Orders not configured' });
+  try {
+    const ShippingNotice = require('./lib/shipping-notice.js');
+    const result = await ShippingNotice.sendOrderConfirmation(supabase, req.params.id, process.env);
+    return res.json({ ok: true, email: result });
+  } catch (err) {
+    console.error('POST /api/admin/orders/:id/send-confirmation error:', err);
+    return res.status(err.status || 500).json({ error: err.message || 'Failed to send order confirmation' });
   }
 });
 
