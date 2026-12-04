@@ -172,9 +172,22 @@
   }
 
   /**
-   * Live date-range delivery estimate from today.
-   * Always 7–10 business days (matches worldwide delivery promise).
-   * Example on Jul 21 → "Jul 30 – Aug 4".
+   * Business-day delivery windows (order → door). Must match the shipping
+   * methods in js/pricing.js, the PDP timeline and policies/faq.html.
+   *   ZYBAR priority: 7–14 · ZYBAR standard: 14–18 · LUNEVA: 7–10
+   */
+  var DELIVERY_WINDOWS = {
+    priority: [7, 14],
+    standard: [14, 18],
+    luneva: [7, 10]
+  };
+
+  function isLunevaPath() {
+    return String(window.location.pathname || "").indexOf("/luneva/") === 0;
+  }
+
+  /**
+   * Live date-range delivery estimate from today, e.g. on Jul 21 → "Jul 30 – Aug 7".
    */
   function estimateDeliveryRange(shippingMethod) {
     var pricing = getPricing();
@@ -184,10 +197,16 @@
     }
     method = String(method || "priority").toLowerCase();
 
+    var windowDays = isLunevaPath()
+      ? DELIVERY_WINDOWS.luneva
+      : method.indexOf("priority") !== -1 || method.indexOf("express") !== -1
+        ? DELIVERY_WINDOWS.priority
+        : DELIVERY_WINDOWS.standard;
+
     var now = new Date();
     now.setHours(12, 0, 0, 0);
-    var from = addBusinessDays(now, 7);
-    var to = addBusinessDays(now, 10);
+    var from = addBusinessDays(now, windowDays[0]);
+    var to = addBusinessDays(now, windowDays[1]);
     return {
       method: method,
       from: from,

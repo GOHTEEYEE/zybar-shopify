@@ -119,21 +119,6 @@
     return parts.length >= 3 ? parts[2] : "";
   }
 
-  /** Stable random stock count (2–8) per product for the session. */
-  function getLowStockCount(slug) {
-    var key = "zybar.lowStock." + (slug || "default");
-    try {
-      var stored = window.sessionStorage.getItem(key);
-      var n = stored ? parseInt(stored, 10) : NaN;
-      if (n >= 2 && n <= 8) return n;
-      n = 2 + Math.floor(Math.random() * 7);
-      window.sessionStorage.setItem(key, String(n));
-      return n;
-    } catch (_) {
-      return 2 + Math.floor(Math.random() * 7);
-    }
-  }
-
   function loadLocalReviews(slug) {
     if (!slug) return [];
     try {
@@ -261,6 +246,17 @@
     return next;
   }
 
+  function addBusinessDays(baseDate, days) {
+    var next = new Date(baseDate.getTime());
+    var added = 0;
+    while (added < days) {
+      next.setDate(next.getDate() + 1);
+      var dow = next.getDay();
+      if (dow !== 0 && dow !== 6) added += 1;
+    }
+    return next;
+  }
+
   function formatTimelineDate(date) {
     var month = date.toLocaleDateString(undefined, { month: "short" });
     var day = date.getDate();
@@ -272,21 +268,29 @@
     return formatTimelineDate(startDate) + " – " + formatTimelineDate(endDate);
   }
 
-  /** Ready-made vs Custom Made stage labels + day offsets from today. */
+  /**
+   * Ready-made vs Custom Made stage labels + offsets from today.
+   * Ready-made uses BUSINESS days and matches Priority Shipping (7–14 business
+   * days order → door) in js/pricing.js, js/pricing-summary.js and the FAQ.
+   */
   var DELIVERY_TIMELINE_MODES = {
     ready: {
-      midLabel: "PRODUCTION",
-      midStart: 2,
+      businessDays: true,
+      midLabel: "BUILT TO ORDER",
+      midStart: 1,
       midEnd: 4,
-      deliveryStart: 9,
-      deliveryEnd: 12
+      deliveryLabel: "DELIVERY (PRIORITY)",
+      deliveryStart: 7,
+      deliveryEnd: 14,
+      note: "Priority Shipping shown. Standard Shipping: 14–18 business days."
     },
     custom: {
+      businessDays: true,
       midLabel: "CUSTOM ARTWORK",
-      midStart: 5,
-      midEnd: 10,
-      deliveryStart: 14,
-      deliveryEnd: 18
+      midStart: 4,
+      midEnd: 7,
+      deliveryStart: 10,
+      deliveryEnd: 13
     }
   };
 
@@ -302,13 +306,16 @@
     var config = DELIVERY_TIMELINE_MODES[mode] || DELIVERY_TIMELINE_MODES.ready;
     var today = new Date();
     today.setHours(12, 0, 0, 0);
+    var add = config.businessDays ? addBusinessDays : addDays;
     return {
       order: today,
-      midStart: addDays(today, config.midStart),
-      midEnd: addDays(today, config.midEnd),
-      deliveryStart: addDays(today, config.deliveryStart),
-      deliveryEnd: addDays(today, config.deliveryEnd),
-      midLabel: config.midLabel
+      midStart: add(today, config.midStart),
+      midEnd: add(today, config.midEnd),
+      deliveryStart: add(today, config.deliveryStart),
+      deliveryEnd: add(today, config.deliveryEnd),
+      midLabel: config.midLabel,
+      deliveryLabel: config.deliveryLabel || "DELIVERY",
+      note: config.note || ""
     };
   }
 
@@ -373,12 +380,13 @@
       buildDeliveryMilestone(
         "delivery",
         formatTimelineRange(dates.deliveryStart, dates.deliveryEnd),
-        "DELIVERY",
+        dates.deliveryLabel,
         2,
         true
       ) +
       "</div>" +
-      "</div>";
+      "</div>" +
+      (dates.note ? '<p class="pdp-delivery-note">' + dates.note + "</p>" : "");
     return wrap;
   }
 
@@ -417,7 +425,7 @@
         id: "shipping",
         title: "Shipping & Delivery",
         body:
-          "<p class=\"pdp-accordion-text\">Each piece is carefully handcrafted before shipping. Standard Shipping: 14–18 business days. Priority Shipping: 7–14 business days. You’ll receive a tracking number by email once your order ships.</p>"
+          "<p class=\"pdp-accordion-text\">Every piece is built to order, so these delivery times include production and count from the day you order. <strong>Priority Shipping: 7–14 business days.</strong> Standard Shipping: 14–18 business days. You’ll receive a tracking number by email once your order ships.</p>"
       },
       {
         id: "warranty",
@@ -606,16 +614,6 @@
     if (sizeOptions) sizeGroup.appendChild(sizeOptions);
     optionsWrap.appendChild(sizeGroup);
 
-    var stockLeft = getLowStockCount(getProductSlug());
-    var lowStock = document.createElement("p");
-    lowStock.className = "pdp-low-stock";
-    lowStock.setAttribute("aria-live", "polite");
-    lowStock.innerHTML =
-      '<span class="pdp-low-stock-dot" aria-hidden="true"></span>' +
-      '<span class="pdp-low-stock-text">Low Stock: ' +
-      stockLeft +
-      " Left</span>";
-
     var buy = document.createElement("div");
     buy.className = "pdp-luxury-buy";
 
@@ -682,7 +680,6 @@
     details.appendChild(priceRow);
     details.appendChild(valueHighlights);
     details.appendChild(optionsWrap);
-    details.appendChild(lowStock);
     details.appendChild(buy);
     details.appendChild(buildTrustBlock());
     details.appendChild(buildDeliveryTimeline());

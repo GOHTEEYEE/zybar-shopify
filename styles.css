@@ -94,6 +94,12 @@ body {
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
+@media (max-width: 640px) {
+  .welcome-bar-extra {
+    display: none;
+  }
+}
+
 .container {
   width: min(1140px, calc(100% - 2rem));
   margin: 0 auto;
@@ -4496,6 +4502,15 @@ body:has(.pdp-sticky-bar) .site-footer {
   white-space: nowrap;
 }
 
+.pdp-delivery-note {
+  margin: 0.85rem 0 0;
+  font-family: "Inter", system-ui, sans-serif;
+  font-size: 0.72rem;
+  line-height: 1.45;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.5);
+}
+
 .pdp-delivery-label {
   margin: 0;
   font-family: "Inter", system-ui, sans-serif;
@@ -6319,6 +6334,10 @@ body:has(.pdp-sticky-bar) .site-footer {
 }
 
 /* ========== Customers are saying – homepage review carousel ========== */
+.customers-saying[hidden] {
+  display: none;
+}
+
 .customers-saying {
   padding: 88px 0 96px;
   background: #000;
@@ -6348,6 +6367,10 @@ body:has(.pdp-sticky-bar) .site-footer {
   letter-spacing: 0.01em;
   line-height: 1.15;
   color: #fff;
+}
+
+.customers-saying-meta[hidden] {
+  display: none;
 }
 
 .customers-saying-meta {

@@ -72,6 +72,16 @@
     } catch (_) {}
   }
 
+  /** Region from the browser locale, e.g. "en-US" → "US". */
+  function localeCountry() {
+    var langs = (navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language]) || [];
+    for (var i = 0; i < langs.length; i += 1) {
+      var m = /[-_]([A-Za-z]{2})\b/.exec(String(langs[i] || ""));
+      if (m) return m[1].toUpperCase();
+    }
+    return "";
+  }
+
   function findCountry(countries, code) {
     var target = String(code || "").toUpperCase();
     if (!target) return null;
@@ -130,11 +140,14 @@
     options = options || {};
     var inputId = options.inputId || container.getAttribute("data-input-id") || "checkout-country";
     var labelId = options.labelId || container.getAttribute("data-label-id") || "checkout-country-label";
+    // data-default="auto": the shopper's saved choice, else their browser
+    // locale region, else US. Any other value is a fixed default.
+    var attrDefault = String(container.getAttribute("data-default") || "").toUpperCase();
     var defaultCode = (
       options.defaultCode ||
-      container.getAttribute("data-default") ||
-      readSavedCountry() ||
-      "MY"
+      (attrDefault === "AUTO"
+        ? readSavedCountry() || localeCountry() || "US"
+        : attrDefault || readSavedCountry() || "US")
     ).toUpperCase();
 
     container.classList.add("country-select");
@@ -438,6 +451,7 @@
     loadCountries().then(function (countries) {
       state.countries = countries;
       var initial = findCountry(countries, readSavedCountry()) || findCountry(countries, defaultCode);
+      if (!initial) initial = findCountry(countries, "US");
       if (!initial && countries.length) initial = countries[0];
       if (initial) setSelected(initial, false);
       container.removeAttribute("data-loading");

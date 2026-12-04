@@ -56,7 +56,14 @@ async function findPriceByProductAndSize(productId, size) {
 
 async function getOrCreateProduct(slug, name) {
   let product = await findProductBySlug(slug);
-  if (product) return product;
+  if (product) {
+    // Keep Stripe's display name in step with data/products.json.
+    if (name && product.name !== name) {
+      product = await stripe.products.update(product.id, { name });
+      console.log('Renamed product:', slug, '->', name);
+    }
+    return product;
+  }
   product = await stripe.products.create({
     name,
     metadata: { slug },

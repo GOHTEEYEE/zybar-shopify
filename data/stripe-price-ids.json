@@ -147,6 +147,22 @@
     "xd-bmw-headlights-motorcycle": {
       "30x45": "price_1Twl0w32satLY6Uqs86pKzTj",
       "40x60": "price_1Twl0x32satLY6UqMX2Zw6J3"
+    },
+    "luneva-dreamy-garden": {
+      "30x45": "price_1UirGv32satLY6UqwNzbRlcT",
+      "40x60": "price_1UirGw32satLY6UqAyG6j2UL"
+    },
+    "luneva-cyan-blue": {
+      "30x45": "price_1UirGx32satLY6UqzE6pMJ9K",
+      "40x60": "price_1UirGy32satLY6UqtLXdLVQY"
+    },
+    "luneva-glowing-garden": {
+      "30x45": "price_1UirGz32satLY6Uqc1cCipcv",
+      "40x60": "price_1UirH032satLY6Uq7YYm4uHc"
+    },
+    "luneva-starlit-garden": {
+      "30x45": "price_1UirH132satLY6UqPJYrSJyz",
+      "40x60": "price_1UirH132satLY6Uqth8FMZxj"
     }
   },
   "sizePricesUSD": {
@@ -213,6 +229,22 @@
     "audi-r8-gt3": {
       "30x45": 118,
       "40x60": 128
+    },
+    "luneva-dreamy-garden": {
+      "30x45": 59,
+      "40x60": 69
+    },
+    "luneva-cyan-blue": {
+      "30x45": 59,
+      "40x60": 69
+    },
+    "luneva-glowing-garden": {
+      "30x45": 59,
+      "40x60": 69
+    },
+    "luneva-starlit-garden": {
+      "30x45": 59,
+      "40x60": 69
     }
   }
 }

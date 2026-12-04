@@ -6,37 +6,6 @@
 
   var AUTO_MS = 5500;
 
-  var FALLBACK_SLIDES = [
-    {
-      name: 'SK Moon',
-      comment:
-        'As a car enthusiast, this is easily one of my favorite wall pieces. The craftsmanship is excellent, and the working headlights make it feel alive.',
-      rating: 5,
-      imageUrl: '/Image/bmw-classic-3-0-1-on.webp'
-    },
-    {
-      name: 'Olivia',
-      comment:
-        'This piece completely upgraded the look of my room. The car design is stunning, and the light-up effect adds such a cool atmosphere at night.',
-      rating: 5,
-      imageUrl: '/Image/audi-r8-white-1-on.webp'
-    },
-    {
-      name: 'Nick B',
-      comment:
-        'Got this for my boyfriend and he couldn’t stop smiling when he turned the lights on. The whole car just pops on the wall.',
-      rating: 5,
-      imageUrl: '/Image/b-ferrari-f40-1.webp'
-    },
-    {
-      name: 'R3negade',
-      comment:
-        'I absolutely loved how this car light wall art turned out. It looks amazing and feels very premium in person.',
-      rating: 5,
-      imageUrl: '/Image/bmw-m4-1-on.webp'
-    }
-  ];
-
   function escapeHtml(value) {
     return String(value || '')
       .replace(/&/g, '&amp;')
@@ -88,21 +57,24 @@
     });
   }
 
+  /**
+   * Score + "Verified" badge only appear when there are real submitted reviews.
+   * Never show a placeholder score (e.g. "5.00 ★ (0)").
+   */
   function renderStats(avg, count) {
+    var meta = section.querySelector('[data-saying-meta]');
+    if (!meta) return;
+    if (!(count > 0)) {
+      meta.hidden = true;
+      return;
+    }
     var avgEl = section.querySelector('[data-saying-avg]');
     var countEl = section.querySelector('[data-saying-count]');
-    if (avgEl) avgEl.textContent = avg.toFixed(2);
+    var labelEl = section.querySelector('[data-saying-label]');
+    if (avgEl) avgEl.textContent = avg.toFixed(1);
     if (countEl) countEl.textContent = String(count);
-    var trustDesc = document.getElementById('trust-bar-reviews-desc');
-    if (trustDesc && count > 0) {
-      trustDesc.textContent =
-        count +
-        ' verified collector review' +
-        (count === 1 ? '' : 's') +
-        ' · ' +
-        avg.toFixed(1) +
-        ' average rating.';
-    }
+    if (labelEl) labelEl.textContent = count === 1 ? 'review' : 'reviews';
+    meta.hidden = false;
   }
 
   function buildCard(slide) {
@@ -265,15 +237,15 @@
         .filter(Boolean)
         .slice(0, 10);
 
-      if (!slides.length) slides = FALLBACK_SLIDES.slice();
-      if (!total) {
-        total = slides.length;
-        sum = slides.reduce(function (acc, slide) {
-          return acc + slide.rating;
-        }, 0);
+      // Only real customer reviews are shown. With none, hide the whole block
+      // rather than showing placeholder testimonials.
+      if (!slides.length) {
+        section.hidden = true;
+        return;
       }
 
-      renderStats(total ? sum / total : 5, total || slides.length);
+      // Stats come only from real submitted reviews, never from fallback slides.
+      renderStats(total ? sum / total : 0, total);
       initCarousel(slides);
     });
   }

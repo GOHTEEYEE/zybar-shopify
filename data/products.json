@@ -5,8 +5,8 @@
     "40x60": 148
   },
   "compareAtPricesBySize": {
-    "30x45": 198,
-    "40x60": 208
+    "30x45": 0,
+    "40x60": 0
   },
   "perProductPricesBySize": {
     "bmw-m4-g82-01": {
@@ -112,12 +112,12 @@
     },
     {
       "slug": "audi-r8-white",
-      "name": "Audi R8 – White",
+      "name": "Audi R8 – White Glow",
       "ledColor": "White"
     },
     {
       "slug": "audi-r8-yellow",
-      "name": "Audi R8 – Yellow",
+      "name": "Audi R8 – Yellow Glow",
       "ledColor": "White"
     },
     {
@@ -127,82 +127,82 @@
     },
     {
       "slug": "b-dodge-hellcat-02",
-      "name": "B Dodge Hellcat 02",
+      "name": "Dodge Challenger Hellcat – Red Halo",
       "ledColor": "Red"
     },
     {
       "slug": "b-dodge-hellcat-03",
-      "name": "B Dodge Hellcat 03",
+      "name": "Dodge Challenger Hellcat – Smoke",
       "ledColor": "Red"
     },
     {
       "slug": "b-ferrari-f40",
-      "name": "B Ferrari F40",
+      "name": "Ferrari F40",
       "ledColor": "Red"
     },
     {
       "slug": "b-maserati-mc20",
-      "name": "B Maserati MC20",
+      "name": "Maserati MC20",
       "ledColor": "Red"
     },
     {
       "slug": "b-nissan-gt-r35",
-      "name": "B Nissan Gt R35",
+      "name": "Nissan GT-R R35",
       "ledColor": "Red"
     },
     {
       "slug": "b-yamaha-r1",
-      "name": "B Yamaha R1",
+      "name": "Yamaha YZF-R1",
       "ledColor": "Blue"
     },
     {
       "slug": "bmw-classic-3-0",
-      "name": "Bmw Classic 3 0",
+      "name": "BMW 3.0 CSL",
       "ledColor": "Yellow"
     },
     {
       "slug": "bmw-m1000rr",
-      "name": "Bmw M1000rr",
+      "name": "BMW M 1000 RR",
       "ledColor": "Multi"
     },
     {
       "slug": "bmw-m2-neon",
-      "name": "Bmw M2 Neon",
+      "name": "BMW M2 – Neon",
       "ledColor": "Yellow"
     },
     {
       "slug": "bmw-m4",
-      "name": "Bmw M4",
+      "name": "BMW M4 – Grille Detail",
       "ledColor": "Yellow"
     },
     {
       "slug": "bmw-m4-black",
-      "name": "Bmw M4 Black",
+      "name": "BMW M4 – Black",
       "ledColor": "Yellow"
     },
     {
       "slug": "bmw-m4-g82-01",
-      "name": "BMW M4 G82 01",
+      "name": "BMW M4 G82 – Shadow",
       "ledColor": "Red"
     },
     {
       "slug": "bmw-m5-e39",
-      "name": "Bmw M5 E39",
+      "name": "BMW M5 E39",
       "ledColor": "Blue"
     },
     {
       "slug": "bugatti-tailights",
-      "name": "Bugatti Tailights",
+      "name": "Bugatti – Taillight Glow",
       "ledColor": "Red"
     },
     {
       "slug": "c-ford-mustang-gt350r",
-      "name": "C Ford Mustang Gt350r",
+      "name": "Ford Mustang Shelby GT350R",
       "ledColor": "Red"
     },
     {
       "slug": "c-lamborghini-oragne",
-      "name": "C Lamborghini Oragne",
+      "name": "Lamborghini Revuelto – Orange",
       "ledColor": "White"
     },
     {
@@ -214,12 +214,12 @@
     },
     {
       "slug": "dark-colour-audi",
-      "name": "Dark Colour Audi",
+      "name": "Audi RS – Graphite",
       "ledColor": "White"
     },
     {
       "slug": "dodge-srt-hellcat-01",
-      "name": "Dodge Srt Hellcat 01",
+      "name": "Dodge Challenger SRT – Halo Headlights",
       "ledColor": "White"
     },
     {
@@ -229,52 +229,52 @@
     },
     {
       "slug": "ferrari-f8",
-      "name": "Ferrari F8",
+      "name": "Ferrari F8 Tributo",
       "ledColor": "White"
     },
     {
       "slug": "lambrghini-svj-tailights",
-      "name": "Lambrghini Svj Tailights",
+      "name": "Lamborghini Aventador SVJ – Taillights",
       "ledColor": "Red"
     },
     {
       "slug": "mercedes-benz-amg-1",
-      "name": "Mercedes Benz Amg 1",
+      "name": "Mercedes-AMG GT3",
       "ledColor": "White"
     },
     {
       "slug": "mercedes-benz-cls-amg63",
-      "name": "Mercedes Benz Cls Amg63",
+      "name": "Mercedes-AMG CLS 63 – Taillight",
       "ledColor": "Red"
     },
     {
       "slug": "mercedes-benz-g63-double-tail-2",
-      "name": "Mercedes Benz G63 Double Tail 2",
+      "name": "Mercedes-AMG – Red Smoke",
       "ledColor": "Red"
     },
     {
       "slug": "nissan-gtr",
-      "name": "Nissan Gtr",
+      "name": "Nissan GT-R",
       "ledColor": "Red"
     },
     {
       "slug": "porsche-gt3-rs",
-      "name": "Porsche Gt3 Rs",
+      "name": "Porsche 911 GT3 RS",
       "ledColor": "Red"
     },
     {
       "slug": "porsche-gt3-rs-green",
-      "name": "Porsche Gt3 Rs Green",
+      "name": "Porsche 911 GT3 RS – Green",
       "ledColor": "Red"
     },
     {
       "slug": "porsche-gt3-rs-grey",
-      "name": "Porsche Gt3 Rs Grey",
+      "name": "Porsche 911 GT3 RS – Grey",
       "ledColor": "Red"
     },
     {
       "slug": "porsche-r",
-      "name": "Porsche R",
+      "name": "Porsche 911 GT3 R",
       "ledColor": "Red"
     },
     {
@@ -284,12 +284,12 @@
     },
     {
       "slug": "xa-ferrari-motorcycle-1",
-      "name": "Xa Ferrari Motorcycle 1",
+      "name": "Red Superbike",
       "ledColor": "White"
     },
     {
       "slug": "xd-bmw-headlights-motorcycle",
-      "name": "Xd Bmw Headlights Motorcycle",
+      "name": "BMW Superbike – Yellow Headlights",
       "ledColor": "Yellow"
     },
     {

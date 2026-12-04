@@ -1,6 +1,9 @@
 /**
  * Sync product data from static HTML pages to Supabase.
- * Extracts price and image from each product page's ld+json and main image.
+ * Extracts image/description from each product page; prices per size come from
+ * data/products.json (perProductPricesBySize, else pricesBySize) so 30x45 and
+ * 40x60 stay correct. Pages without a fixed price (custom, LUNEVA) stay null.
+ * Dry run (no writes): node scripts/sync-products-to-supabase.js --dry-run
  * Run: node scripts/sync-products-to-supabase.js  (or npm run sync-products)
  * Requires: SUPABASE_URL and SUPABASE_ANON_KEY in .env (or uses admin defaults).
  */
@@ -26,6 +29,21 @@ if (!supabaseUrl || !supabaseKey) {
 const supabase = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
 
 const productsDir = path.join(projectRoot, 'products');
+const DRY_RUN = process.argv.includes('--dry-run');
+
+const productsJson = JSON.parse(
+  fs.readFileSync(path.join(projectRoot, 'data', 'products.json'), 'utf8')
+);
+
+/** Size prices from products.json; null when the slug has no usable price. */
+function catalogPrices(slug) {
+  const map =
+    (productsJson.perProductPricesBySize || {})[slug] || productsJson.pricesBySize || {};
+  const p30 = Number(map['30x45']);
+  const p40 = Number(map['40x60']);
+  if (!(p30 > 0) || !(p40 > 0)) return null;
+  return { p30, p40 };
+}
 
 function extractFromPage(htmlPath, slug) {
   const html = fs.readFileSync(htmlPath, 'utf8');
@@ -116,8 +134,15 @@ async function run() {
     const slug = dir;
     const { price, imageUrl, name, description } = extractFromPage(indexPath, slug);
 
-    const price30 = price != null && !isNaN(price) ? price : null;
-    const price40 = price != null && !isNaN(price) ? price : null; // pages use same price for both sizes
+    // Only products whose page shows a fixed price get synced prices
+    // (custom + LUNEVA pages have none and keep null, as before).
+    const hasPagePrice = price != null && !isNaN(price);
+    const catalog = hasPagePrice ? catalogPrices(slug) : null;
+    const price30 = catalog ? catalog.p30 : hasPagePrice ? price : null;
+    const price40 = catalog ? catalog.p40 : hasPagePrice ? price : null;
+    if (catalog && price !== catalog.p30) {
+      console.warn(slug, '⚠ page shows', price, 'but products.json 30x45 is', catalog.p30, '— using products.json');
+    }
 
     const update = {
       price_rm: price30,
@@ -128,19 +153,27 @@ async function run() {
       updated_at: new Date().toISOString(),
     };
 
+    if (DRY_RUN) {
+      console.log('[dry-run]', slug, '→ 30x45:', price30, '40x60:', price40);
+      results.push({ slug, ok: true, price30, price40, imageUrl: !!imageUrl });
+      continue;
+    }
+
     const { data, error } = await supabase.from('products').update(update).eq('id', slug).select();
 
     if (error) {
       console.error(slug, error.message);
       results.push({ slug, ok: false, error: error.message });
     } else {
-      console.log(slug, '→ price:', price30, 'image:', imageUrl ? 'yes' : 'no', 'description:', description ? 'yes' : 'no');
+      console.log(slug, '→ 30x45:', price30, '40x60:', price40, 'image:', imageUrl ? 'yes' : 'no', 'description:', description ? 'yes' : 'no');
       results.push({ slug, ok: true, price30, price40, imageUrl: !!imageUrl });
     }
   }
 
   const ok = results.filter((r) => r.ok).length;
-  console.log('\nDone. Updated', ok, 'of', results.length, 'products in Supabase.');
+  console.log(
+    DRY_RUN ? '\nDry run: nothing written.' : '\nDone. Updated', ok, 'of', results.length, 'products in Supabase.'
+  );
 }
 
 run().catch((err) => {

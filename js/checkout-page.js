@@ -331,7 +331,7 @@
     var isPriority =
       method.indexOf("express") !== -1 || method.indexOf("priority") !== -1;
     var summary = getPricingSummary();
-    var label = "7–10 Business Days";
+    var label = IS_LUNEVA_CHECKOUT ? "7–10 Business Days" : "7–14 Business Days";
     if (summary && typeof summary.estimateDeliveryRange === "function") {
       label = summary.estimateDeliveryRange(method).label;
     }
@@ -1742,7 +1742,7 @@
           window.ZYBAR.CountrySelector &&
           window.ZYBAR.CountrySelector.getValue()) ||
         (document.getElementById("checkout-country") || {}).value ||
-        "MY"
+        (IS_LUNEVA_CHECKOUT ? "MY" : "US")
     };
   }
 

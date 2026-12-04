@@ -179,23 +179,45 @@
       font-size: 0.78rem;
       min-height: 1rem;
     }
+    .zybar-chatbot-root {
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+    .zybar-chatbot-root.is-yielding:not(.is-open) {
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+    }
     @media (max-width: 640px) {
       .zybar-chatbot-root {
-        right: 0.75rem;
-        bottom: 2.75rem;
+        right: 0.85rem;
+        bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
       }
       .zybar-chatbot-panel {
         right: 0;
+        bottom: 68px;
         width: min(100vw - 1.5rem, 380px);
       }
+      /* Compact icon-only launcher so it never covers page CTAs. */
       .zybar-chatbot-toggle {
         margin-left: auto;
-        min-width: 154px;
-        height: 66px;
-        padding: 0 1.15rem;
+        min-width: 0;
+        width: 54px;
+        height: 54px;
+        padding: 0;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+      }
+      .zybar-chatbot-toggle-icon {
+        width: 30px;
+        height: 30px;
       }
       .zybar-chatbot-toggle-label {
-        font-size: 1.08rem;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
       }
     }
   `;
@@ -238,6 +260,27 @@
     '</button>'
   ].join('');
   document.body.appendChild(root);
+
+  // On phones, step aside while a hero "Explore Collection" button is on screen.
+  (function yieldToHeroCta() {
+    if (typeof IntersectionObserver !== 'function' || !window.matchMedia) return;
+    var mq = window.matchMedia('(max-width: 640px)');
+    var ctas = document.querySelectorAll('.poster-hero-cta');
+    if (!ctas.length) return;
+    var visible = new Set();
+    function sync() {
+      root.classList.toggle('is-yielding', mq.matches && visible.size > 0);
+    }
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) visible.add(entry.target);
+        else visible.delete(entry.target);
+      });
+      sync();
+    });
+    Array.prototype.forEach.call(ctas, function (el) { io.observe(el); });
+    if (mq.addEventListener) mq.addEventListener('change', sync);
+  })();
 
   var toggle = document.getElementById('zybarChatToggle');
   var form = document.getElementById('zybarChatForm');

@@ -211,12 +211,19 @@
     var fee = getCustomFee();
     var total = getTotalUnitPrice();
     var compareAt = getCompareAtPrice();
-    var original = compareAt > total ? compareAt : base + fee;
+    // Strikethrough only when the catalog defines a real compare-at price.
+    var original = compareAt > total ? compareAt : 0;
 
     box.innerHTML =
+      (original
+        ? '<div class="pdp-custom-price-row">' +
+          '<span>Regular Price</span>' +
+          '<span class="pdp-custom-price-original">' + esc(formatUsd(original)) + '</span>' +
+          '</div>'
+        : '') +
       '<div class="pdp-custom-price-row">' +
-      '<span>Original Price</span>' +
-      '<span class="pdp-custom-price-original">' + esc(formatUsd(original)) + '</span>' +
+      '<span>Artwork</span>' +
+      '<span>' + esc(formatUsd(Math.max(0, total - fee))) + '</span>' +
       '</div>' +
       '<div class="pdp-custom-price-row pdp-custom-price-row--fee">' +
       '<span>Custom Design Fee</span>' +
@@ -224,7 +231,7 @@
       '</div>' +
       '<div class="pdp-custom-price-divider" aria-hidden="true"></div>' +
       '<div class="pdp-custom-price-row pdp-custom-price-row--today">' +
-      '<span>Today\'s Price</span>' +
+      '<span>Total</span>' +
       '<span>' + esc(formatUsd(total)) + '</span>' +
       '</div>' +
       '<p class="pdp-custom-price-shipping"><span class="pdp-shipping-underline">Shipping</span> calculated at checkout.</p>';
