@@ -3858,10 +3858,20 @@ app.patch('/api/admin/custom-orders/:id', requireAdminSession, async (req, res) 
 });
 
 // ----- Store search index -----
+// Rebuilding the index hits Supabase and burns CPU, so keep it in memory for a
+// few minutes and let the Vercel CDN (s-maxage) serve repeat requests.
+const SEARCH_INDEX_TTL_MS = 10 * 60 * 1000;
+let searchIndexCache = null;
+let searchIndexCachedAt = 0;
 app.get('/api/search-index', async (req, res) => {
   try {
-    const index = await SearchIndexBuilder.buildSearchIndex(supabase);
-    res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=120');
+    let index = searchIndexCache;
+    if (!index || Date.now() - searchIndexCachedAt > SEARCH_INDEX_TTL_MS) {
+      index = await SearchIndexBuilder.buildSearchIndex(supabase);
+      searchIndexCache = index;
+      searchIndexCachedAt = Date.now();
+    }
+    res.set('Cache-Control', 'public, max-age=300, s-maxage=600, stale-while-revalidate=3600');
     return res.json(index);
   } catch (err) {
     console.error('GET /api/search-index error:', err);

@@ -26,7 +26,7 @@
     level: 'campaign'
   };
   var livePollTimer = null;
-  var LIVE_POLL_MS = 20000;
+  var LIVE_POLL_MS = 60000;
   var TRAFFIC_SOURCES = [
     'Direct',
     'Facebook',
@@ -443,7 +443,10 @@
   function startLivePoll() {
     stopLivePoll();
     fetchLiveVisitors();
-    livePollTimer = setInterval(fetchLiveVisitors, LIVE_POLL_MS);
+    livePollTimer = setInterval(function () {
+      // Skip polling while the admin tab is in the background.
+      if (document.visibilityState === 'visible') fetchLiveVisitors();
+    }, LIVE_POLL_MS);
   }
 
   function kpi(label, value) {

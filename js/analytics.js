@@ -8,6 +8,7 @@
   var SUPABASE_URL = window.ZYBAR_ANALYTICS_URL || '';
   var SUPABASE_ANON_KEY = window.ZYBAR_ANALYTICS_ANON_KEY || '';
   var SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+  var SESSION_PING_MS = 5 * 60 * 1000;
 
   var STORAGE = {
     visitorId: 'zybar_visitor_id',
@@ -664,10 +665,18 @@
     startSession();
     initPageEvents();
 
-    setInterval(function () {
+    // Keep the session alive cheaply: ping the server at most every 5 minutes
+    // and only while the tab is visible (each ping is a serverless invocation).
+    var lastPingAt = Date.now();
+    function heartbeat() {
+      if (document.visibilityState !== 'visible') return;
       touchSession();
+      if (Date.now() - lastPingAt < SESSION_PING_MS) return;
+      lastPingAt = Date.now();
       updateSessionActivity();
-    }, 45000);
+    }
+    setInterval(heartbeat, 60000);
+    document.addEventListener('visibilitychange', heartbeat);
 
     document.addEventListener('click', function (e) {
       var wishBtn = e.target && e.target.closest && e.target.closest('[data-wishlist-toggle], .pdp-wishlist-btn, [aria-label="Add to wishlist"]');
