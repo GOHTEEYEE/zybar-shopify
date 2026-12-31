@@ -825,17 +825,24 @@ app.post('/api/unsubscribe', express.urlencoded({ extended: false }), handleUnsu
 app.use(express.json({ limit: '3mb' }));
 
 /**
- * Daily cleanup of abandoned checkout_snapshots (Vercel Cron).
- * Auth: Authorization Bearer CRON_SECRET, or x-vercel-cron, or admin session.
+ * Vercel sends CRON_SECRET as the bearer token once it is set. The x-vercel-cron
+ * header can be sent by anyone, so it only counts while no secret is set.
  */
-app.all('/api/cron/cleanup-checkout-snapshots', async (req, res) => {
+function isCronRequest(req) {
   const cronSecret = String(process.env.CRON_SECRET || '').trim();
   const auth = String(req.headers.authorization || '');
   const bearer = auth.indexOf('Bearer ') === 0 ? auth.slice(7).trim() : '';
-  const isVercelCron = String(req.headers['x-vercel-cron'] || '') === '1';
-  const adminOk = !!verifyAdminSession(bearer);
-  const secretOk = !!(cronSecret && bearer && bearer === cronSecret);
-  if (!isVercelCron && !secretOk && !adminOk) {
+  if (verifyAdminSession(bearer)) return true;
+  if (cronSecret) return bearer === cronSecret;
+  return String(req.headers['x-vercel-cron'] || '') === '1';
+}
+
+/**
+ * Daily cleanup of abandoned checkout_snapshots (Vercel Cron).
+ * Auth: see isCronRequest.
+ */
+app.all('/api/cron/cleanup-checkout-snapshots', async (req, res) => {
+  if (!isCronRequest(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!supabase) return res.status(503).json({ error: 'Database unavailable' });
@@ -852,16 +859,10 @@ app.all('/api/cron/cleanup-checkout-snapshots', async (req, res) => {
 
 /**
  * Promote due journey steps and send pending emails (Vercel Cron every 5 min).
- * Auth: Authorization Bearer CRON_SECRET, or x-vercel-cron, or admin session.
+ * Auth: see isCronRequest.
  */
 app.all('/api/cron/execute-journey-queue', async (req, res) => {
-  const cronSecret = String(process.env.CRON_SECRET || '').trim();
-  const auth = String(req.headers.authorization || '');
-  const bearer = auth.indexOf('Bearer ') === 0 ? auth.slice(7).trim() : '';
-  const isVercelCron = String(req.headers['x-vercel-cron'] || '') === '1';
-  const adminOk = !!verifyAdminSession(bearer);
-  const secretOk = !!(cronSecret && bearer && bearer === cronSecret);
-  if (!isVercelCron && !secretOk && !adminOk) {
+  if (!isCronRequest(req)) {
     return res.status(401).json({ error: 'Unauthorized' });
   }
   if (!supabase) return res.status(503).json({ error: 'Journey engine is unavailable.' });
@@ -882,9 +883,26 @@ app.all('/api/cron/execute-journey-queue', async (req, res) => {
   }
 });
 
+// Slows down guessing of admin codes. Kept in memory, so each serverless instance
+// counts on its own; long random codes are what really protects the login.
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+const loginFailures = new Map();
+
+function recentLoginFailures(ip) {
+  const cutoff = Date.now() - LOGIN_WINDOW_MS;
+  if (loginFailures.size > 5000) loginFailures.clear();
+  return (loginFailures.get(ip) || []).filter(function (at) { return at > cutoff; });
+}
+
 app.post('/api/admin/auth/login', async (req, res) => {
   if (!supabase || !adminSessionSecret) {
     return res.status(503).json({ error: 'Admin authentication is unavailable.' });
+  }
+  const ip = String(req.headers['x-forwarded-for'] || req.ip || '').split(',')[0].trim();
+  const failures = recentLoginFailures(ip);
+  if (failures.length >= LOGIN_MAX_FAILURES) {
+    return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
   }
   const email = String((req.body && req.body.email) || '').trim().toLowerCase();
   const code = String((req.body && req.body.code) || '').trim();
@@ -896,6 +914,7 @@ app.post('/api/admin/auth/login', async (req, res) => {
     });
     if (validation.error) throw validation.error;
     if (validation.data !== true) {
+      loginFailures.set(ip, failures.concat(Date.now()));
       return res.status(401).json({ error: 'Invalid or already used admin code.' });
     }
     return res.json({
@@ -3104,8 +3123,7 @@ async function buildPayPalCheckoutQuote(body) {
       catalog.products &&
       catalog.products[itemProductSlug]
     );
-    const isCustom =
-      item.productType === 'custom' || ProductTypes.isCustomSlug(itemProductSlug);
+    const isCustom = ProductTypes.isCustomSlug(itemProductSlug);
     if (!isCustom && !knownProduct) return null;
     const isLunevaProduct = itemProductSlug.indexOf('luneva-') === 0;
     const unitAmountUSD =
@@ -3664,7 +3682,6 @@ app.post('/api/custom-orders/upload-photo', express.json({ limit: '12mb' }), asy
       return res.status(400).json({ error: 'Image data is required.' });
     }
     const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-    const contentType = match ? match[1] : String(body.contentType || 'image/jpeg');
     const base64 = match ? match[2] : dataUrl;
     const buffer = Buffer.from(base64, 'base64');
     if (!buffer.length || buffer.length > 10 * 1024 * 1024) {
@@ -3675,6 +3692,9 @@ app.post('/api/custom-orders/upload-photo', express.json({ limit: '12mb' }), asy
       : /\.webp$/i.test(fileName)
         ? 'webp'
         : 'jpg';
+    // Set from the extension, never by the sender: the bucket is public, and a
+    // chosen type could serve a web page from it.
+    const contentType = { png: 'image/png', webp: 'image/webp', jpg: 'image/jpeg' }[ext];
     const objectPath = sessionId + '/' + Date.now() + '-' + crypto.randomBytes(4).toString('hex') + '.' + ext;
     const upload = await supabase.storage
       .from('custom-order-photos')
@@ -3729,7 +3749,8 @@ app.post('/api/custom-leads/sync', express.json({ limit: '256kb' }), async (req,
       referrer: body.referrer || req.headers.referer || null,
       pageUrl: body.pageUrl || body.page_url
     });
-    return res.json({ ok: true, lead: row });
+    // No lead details here: this route is public and leads hold saved contact details.
+    return res.json({ ok: true, id: (row && row.id) || null });
   } catch (err) {
     console.error('POST /api/custom-leads/sync error:', err);
     return res.status(400).json({ error: err.message || 'Failed to save custom lead' });
@@ -3762,17 +3783,13 @@ app.get('/api/admin/custom-leads', async (req, res) => {
 app.get('/api/custom-orders/status', async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Custom orders not configured' });
   try {
-    const email = String(req.query.email || '').trim();
+    // The session ID is only on the buyer's receipt link. An email proves nothing.
     const sessionId = String(req.query.session || req.query.session_id || '').trim();
-    if (sessionId) {
-      const rows = await CustomOrders.getByStripeSession(supabase, sessionId);
-      return res.json({ orders: rows });
+    if (!sessionId) {
+      return res.status(400).json({ error: 'The order session ID from your receipt link is required.' });
     }
-    if (email) {
-      const rows = await CustomOrders.getByEmail(supabase, email);
-      return res.json({ orders: rows });
-    }
-    return res.status(400).json({ error: 'email or session is required' });
+    const rows = await CustomOrders.getByStripeSession(supabase, sessionId);
+    return res.json({ orders: rows.map(CustomOrders.publicStatus) });
   } catch (err) {
     console.error('GET /api/custom-orders/status error:', err);
     return res.status(500).json({ error: err.message || 'Failed to load custom orders' });
@@ -4202,18 +4219,11 @@ app.post('/api/create-checkout-session', async (req, res) => {
   const pricingApi = Pricing.createApi(catalog);
   const lunevaProfile = isLunevaCheckout ? LunevaCurrency.getProfile(checkoutCountry) : null;
   const checkoutCurrency = lunevaProfile ? lunevaProfile.currency : 'usd';
-  const clientShippingOverride =
-    req.body &&
-    typeof req.body.shippingAmountOverride === 'number' &&
-    Number.isFinite(req.body.shippingAmountOverride)
-      ? req.body.shippingAmountOverride
-      : null;
   const lunevaShippingOpts = isLunevaCheckout
     ? {
         currency: checkoutCurrency,
         lunevaProfile: lunevaProfile,
-        shippingAmountOverride:
-          clientShippingOverride !== null ? clientShippingOverride : lunevaProfile.shipping,
+        shippingAmountOverride: lunevaProfile.shipping,
         shippingLabel: 'Standard Shipping'
       }
     : {};
@@ -4235,12 +4245,10 @@ app.post('/api/create-checkout-session', async (req, res) => {
     const itemSize = typeof item.size === 'string' ? item.size.trim() : '';
     const itemPowerType = typeof item.powerType === 'string' ? item.powerType.trim() : '';
     const itemName = typeof item.name === 'string' ? item.name.trim() : '';
-    const itemProductType = typeof item.productType === 'string' ? item.productType.trim() : '';
     if (!Number.isFinite(itemQty) || itemQty < 1) return null;
     const size = pricingApi.normalizeSize(itemSize);
     const powerType = pricingApi.normalizePowerType(itemPowerType || 'usb');
-    const isCustom =
-      itemProductType === 'custom' || ProductTypes.isCustomSlug(itemProductSlug);
+    const isCustom = ProductTypes.isCustomSlug(itemProductSlug);
     // Reject unknown products instead of pricing them at the catalog fallback.
     const knownProduct = !!(
       itemProductSlug &&

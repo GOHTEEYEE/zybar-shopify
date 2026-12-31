@@ -10,7 +10,7 @@ import {
   distributionsFallback,
   funnelFallback,
   supabaseFetch
-} from '../../_lib/analytics.js';
+} from '../../../_lib/analytics.js';
 
 const METRIC_META = {
   visitors: { title: 'Visitors', filters: ['country', 'device', 'source', 'q'] },

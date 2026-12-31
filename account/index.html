@@ -17,8 +17,7 @@
       <h1>Custom Order Status</h1>
       <p class="account-lede">Track your custom LED artwork production and view the photo you submitted.</p>
       <form id="accountLookupForm" class="account-lookup">
-        <label>Email<input id="accountEmail" type="email" required placeholder="you@email.com" /></label>
-        <label>Order Session ID (optional)<input id="accountSession" type="text" placeholder="From your receipt link" /></label>
+        <label>Order Session ID<input required id="accountSession" type="text" placeholder="From your receipt link" /></label>
         <button type="submit" class="product-add-cart">View Status</button>
       </form>
       <div id="accountResults" class="account-results" hidden></div>
@@ -28,7 +27,6 @@
         var form = document.getElementById('accountLookupForm');
         var results = document.getElementById('accountResults');
         var params = new URLSearchParams(window.location.search);
-        if (params.get('email')) document.getElementById('accountEmail').value = params.get('email');
         if (params.get('session')) document.getElementById('accountSession').value = params.get('session');
 
         function esc(v) {
@@ -62,10 +60,8 @@
         }
         function lookup(e) {
           if (e) e.preventDefault();
-          var email = document.getElementById('accountEmail').value.trim();
           var session = document.getElementById('accountSession').value.trim();
-          var q = session ? ('session=' + encodeURIComponent(session)) : ('email=' + encodeURIComponent(email));
-          fetch('/api/custom-orders/status?' + q)
+          fetch('/api/custom-orders/status?session=' + encodeURIComponent(session))
             .then(function (r) { return r.json(); })
             .then(function (data) { render((data && data.orders) || []); })
             .catch(function () {
@@ -74,7 +70,7 @@
             });
         }
         form.addEventListener('submit', lookup);
-        if (params.get('email') || params.get('session')) lookup();
+        if (params.get('session')) lookup();
       })();
     </script>
     <script src="/js/site-footer.js" defer></script>

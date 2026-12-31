@@ -6,13 +6,14 @@
 --   1. Deploy the branch that contains this file.
 --   2. node scripts/verify-orders-access.js --deployed https://<store domain>
 --   3. Run 20261231120000_orders_revoke_public_access.sql in the SQL Editor.
---   4. Run this file in the SQL Editor.
---   5. node scripts/verify-orders-access.js
+--   4. Run 20261231130000_catalog_revoke_public_writes.sql, this file, then
+--      20261231150000_private_tables_and_roles.sql.
+--   5. node scripts/verify-orders-access.js && node scripts/verify-catalog-access.js
 --
 -- Storefront tracking posts to /api/analytics/*, which writes with the service
 -- role, so the public roles need neither read nor write here.
 -- "authenticated" loses access for the reason given in the orders migration.
--- get_store_pricing() stays public: it returns only what /api/pricing shows.
+-- get_store_pricing() is closed by the catalog migration.
 
 BEGIN;
 
@@ -95,7 +96,6 @@ BEGIN
     WHERE p.pronamespace = 'public'::regnamespace
       AND p.prosecdef
       AND p.prorettype <> 'trigger'::regtype
-      AND p.proname <> 'get_store_pricing'
       AND (has_function_privilege('anon', p.oid, 'EXECUTE')
         OR has_function_privilege('authenticated', p.oid, 'EXECUTE'))
   LOOP

@@ -64,7 +64,7 @@ BEGIN
     NEW.id,
     NEW.email,
     COALESCE(NEW.raw_user_meta_data->>'full_name', NEW.raw_user_meta_data->>'name'),
-    COALESCE(NEW.raw_user_meta_data->>'role', 'user')
+    'user'
   )
   ON CONFLICT (id) DO UPDATE
     SET email = EXCLUDED.email,
@@ -126,6 +126,6 @@ END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
 -- Examples (edit before running):
--- SELECT public.set_profile_role('67f8cf34-885c-4d73-aa9a-7611761d6688'::uuid, 'admin', 'teeyeegoh@gmail.com');
--- SELECT public.set_profile_role('67f8cf34-885c-4d73-aa9a-7611761d6688'::uuid, 'user', 'teeyeegoh@gmail.com');
+-- SELECT public.set_profile_role('<user id>'::uuid, 'admin', 'you@example.com');
+-- SELECT public.set_profile_role('<user id>'::uuid, 'user', 'you@example.com');
 
