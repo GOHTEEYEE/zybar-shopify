@@ -16,6 +16,7 @@ const OpenAI = require('openai');
 const { createClient } = require('@supabase/supabase-js');
 const Pricing = require('./lib/pricing.js');
 const AnalyticsFallback = require('./lib/analytics-fallback.js');
+const AdminOrders = require('./lib/admin-orders.js');
 const BrandAnalytics = require('./lib/brand-analytics.js');
 const LunevaCurrency = require('./lib/luneva-currency.js');
 const MetaCapi = require('./lib/meta-capi.js');
@@ -919,7 +920,9 @@ app.post('/api/admin/auth/test-session', function (req, res) {
 });
 
 app.use(function protectAdminApis(req, res, next) {
-  if (req.path.indexOf('/api/admin/') === 0 || req.path.indexOf('/api/admin-') === 0) {
+  // Express matches routes case-insensitively, so /api/ADMIN/... must be caught too.
+  const path = req.path.toLowerCase();
+  if (path.indexOf('/api/admin/') === 0 || path.indexOf('/api/admin-') === 0) {
     return requireAdminSession(req, res, next);
   }
   next();
@@ -3795,6 +3798,34 @@ app.get('/api/admin/custom-orders', requireAdminSession, async (req, res) => {
     return res.status(500).json({ error: err.message || 'Failed to load custom orders' });
   }
 });
+
+// Order reads for the admin pages. The browser must never query `orders` directly:
+// the Supabase anon key is public.
+function adminOrdersRoute(load) {
+  return async function (req, res) {
+    if (!supabase) return res.status(503).json({ error: 'Orders not configured' });
+    res.set('Cache-Control', 'no-store');
+    try {
+      return res.json(await load(req));
+    } catch (err) {
+      if (err.status === 400) return res.status(400).json({ error: err.message });
+      console.error('GET ' + req.path + ' error:', err && err.message);
+      return res.status(500).json({ error: 'Failed to load orders' });
+    }
+  };
+}
+
+app.get('/api/admin/orders', requireAdminSession, adminOrdersRoute(async (req) => {
+  return { orders: await AdminOrders.listOrders(supabase, req.query) };
+}));
+
+app.get('/api/admin/orders/search', requireAdminSession, adminOrdersRoute(async (req) => {
+  return { orders: await AdminOrders.searchOrders(supabase, req.query.q) };
+}));
+
+app.get('/api/admin/orders/:id', requireAdminSession, adminOrdersRoute(async (req) => {
+  return { order: await AdminOrders.getOrder(supabase, req.params.id) };
+}));
 
 app.get('/api/admin/orders/:id/shipping', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Orders not configured' });

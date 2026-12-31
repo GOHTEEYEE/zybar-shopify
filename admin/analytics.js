@@ -922,24 +922,12 @@ window.renderAdminanalytics = function (container) {
   }
 
   function loadRecentOrders(limit) {
-    var sb = window.supabase;
-    if (!sb) return Promise.resolve([]);
-    return sb
-      .from('orders')
-      .select(
-        'id,stripe_session_id,customer_name,customer_email,amount_total_cents,status,created_at,country,product_slug'
-      )
-      .gte('created_at', range.start)
-      .lt('created_at', range.end)
-      .order('created_at', { ascending: false })
-      .limit(limit || 200)
-      .then(function (res) {
-        var rows = res.data || [];
-        return U.filterZybarOrders ? U.filterZybarOrders(rows) : rows;
-      })
-      .catch(function () {
+    return U.fetchOrders({ start: range.start, end: range.end, limit: limit || 200 }).catch(
+      function (err) {
+        console.warn('Recent orders:', err.message);
         return [];
-      });
+      }
+    );
   }
 
   function loadTab() {

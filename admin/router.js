@@ -145,21 +145,9 @@
       results.hidden = false;
 
       Promise.all([
-        sb
-          .from('orders')
-          .select('id,stripe_session_id,customer_name,customer_email,product_slug,created_at')
-          .or(
-            'customer_name.ilike.%' +
-              q +
-              '%,customer_email.ilike.%' +
-              q +
-              '%,stripe_session_id.ilike.%' +
-              q +
-              '%,product_slug.ilike.%' +
-              q +
-              '%'
-          )
-          .limit(8),
+        window.AdminUtils.searchOrders(q).catch(function (err) {
+          return { error: err.message };
+        }),
         sb
           .from('products')
           .select('id,name,slug,status')
@@ -172,7 +160,7 @@
             return { data: [] };
           })
       ]).then(function (res) {
-        var orders = (res[0] && res[0].data) || [];
+        var orders = Array.isArray(res[0]) ? res[0] : [];
         var products = (res[1] && res[1].data) || [];
         var customerKeys = {};
         var customerItems = [];
@@ -224,6 +212,9 @@
               '</span></a>';
           });
           html += '</div>';
+        }
+        if (res[0] && res[0].error) {
+          html = '<div class="admin-search-empty">' + escapeHtml(res[0].error) + '</div>' + html;
         }
         if (!html) html = '<div class="admin-search-empty">No matches</div>';
         results.innerHTML = html;

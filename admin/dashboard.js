@@ -184,24 +184,11 @@ window.renderAdmindashboard = function (container) {
   }
 
   function loadRecentOrders(forRange) {
-    var sb = window.supabase;
     var r = forRange || range;
-    if (!sb) return Promise.resolve([]);
-    return sb
-      .from('orders')
-      .select(
-        'id,stripe_session_id,customer_name,customer_email,country,amount_total_cents,status,created_at'
-      )
-      .gte('created_at', r.start)
-      .lt('created_at', r.end)
-      .order('created_at', { ascending: false })
-      .limit(12)
-      .then(function (res) {
-        return U.filterZybarOrders ? U.filterZybarOrders(res.data || []) : res.data || [];
-      })
-      .catch(function () {
-        return [];
-      });
+    return U.fetchOrders({ start: r.start, end: r.end, limit: 12 }).catch(function (err) {
+      console.warn('Recent orders:', err.message);
+      return [];
+    });
   }
 
   function mergeTopProducts(data) {

@@ -432,6 +432,42 @@
     });
   }
 
+  function fetchOrdersApi(path) {
+    return fetch('/api/admin/orders' + path).then(function (res) {
+      return res
+        .json()
+        .catch(function () {
+          return {};
+        })
+        .then(function (body) {
+          if (res.status === 401) {
+            throw new Error('Your session has expired. Reload the page and sign in again.');
+          }
+          if (!res.ok) throw new Error(body.error || 'Could not load orders.');
+          return body;
+        });
+    });
+  }
+
+  /** ZYBAR orders, newest first. params: { start, end, limit }. Rejects on failure. */
+  function fetchOrders(params) {
+    return fetchOrdersApi('?' + new URLSearchParams(params || {})).then(function (body) {
+      return filterZybarOrders(body.orders);
+    });
+  }
+
+  function fetchOrder(id) {
+    return fetchOrdersApi('/' + encodeURIComponent(id)).then(function (body) {
+      return body.order || null;
+    });
+  }
+
+  function searchOrders(q) {
+    return fetchOrdersApi('/search?' + new URLSearchParams({ q: q })).then(function (body) {
+      return body.orders || [];
+    });
+  }
+
   window.AdminUtils = {
     RANGE_PRESETS: RANGE_PRESETS,
     resolveRange: resolveRange,
@@ -456,6 +492,9 @@
     backLinkHtml: backLinkHtml,
     backLabelFor: backLabelFor,
     isLunevaOrder: isLunevaOrder,
-    filterZybarOrders: filterZybarOrders
+    filterZybarOrders: filterZybarOrders,
+    fetchOrders: fetchOrders,
+    fetchOrder: fetchOrder,
+    searchOrders: searchOrders
   };
 })();

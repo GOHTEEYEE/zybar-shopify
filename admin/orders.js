@@ -1,5 +1,5 @@
 /**
- * Admin Orders — list + order details from Supabase (real data only).
+ * Admin Orders — list + order details from /api/admin/orders (real data only).
  */
 window.renderAdminorders = function (container) {
   if (!container) return;
@@ -384,53 +384,6 @@ window.renderAdminorders = function (container) {
       .join('');
   }
 
-  function selectCols() {
-    return (
-      'id,stripe_session_id,stripe_payment_intent,customer_name,customer_email,customer_phone,' +
-      'shipping_address,city,state,postcode,country,' +
-      'billing_address,billing_city,billing_state,billing_postcode,billing_country,' +
-      'amount_total_cents,currency,product_slug,size,quantity,line_items,' +
-      'status,shipping_method,payment_method,fulfillment_status,tracking_number,' +
-      'refund_status,internal_notes,created_at,test_mode'
-    );
-  }
-
-  function loadOrders() {
-    var sb = window.supabase;
-    if (!sb) return Promise.resolve([]);
-    return sb
-      .from('orders')
-      .select(selectCols())
-      .order('created_at', { ascending: false })
-      .limit(500)
-      .then(function (res) {
-        if (res.error) {
-          console.warn('Orders load:', res.error.message);
-          return [];
-        }
-        return U.filterZybarOrders ? U.filterZybarOrders(res.data || []) : res.data || [];
-      })
-      .catch(function () {
-        return [];
-      });
-  }
-
-  function loadOrder(id) {
-    var sb = window.supabase;
-    if (!sb) return Promise.resolve(null);
-    return sb
-      .from('orders')
-      .select(selectCols())
-      .eq('id', id)
-      .maybeSingle()
-      .then(function (res) {
-        return res.data || null;
-      })
-      .catch(function () {
-        return null;
-      });
-  }
-
   function renderList() {
     container.innerHTML =
       '<div class="admin-page-header">' +
@@ -484,10 +437,17 @@ window.renderAdminorders = function (container) {
       });
     }
 
-    loadOrders().then(function (rows) {
-      allOrders = rows;
-      paintRows();
-    });
+    U.fetchOrders({ limit: 500 })
+      .then(function (rows) {
+        allOrders = rows;
+        paintRows();
+      })
+      .catch(function (err) {
+        var tbody = document.getElementById('ordersTableBody');
+        if (!tbody) return;
+        tbody.innerHTML =
+          '<tr><td colspan="13" class="admin-cell-empty">' + escapeHtml(err.message) + '</td></tr>';
+      });
   }
 
   function filtered() {
@@ -949,7 +909,11 @@ window.renderAdminorders = function (container) {
 
   if (detailId) {
     container.innerHTML = '<div class="admin-loading">Loading order…</div>';
-    loadOrder(detailId).then(renderDetail);
+    U.fetchOrder(detailId)
+      .then(renderDetail)
+      .catch(function (err) {
+        container.innerHTML = '<p class="admin-error">' + escapeHtml(err.message) + '</p>';
+      });
     return;
   }
 

@@ -90,26 +90,7 @@ window.renderAdmincustomers = function (container) {
       );
     }
 
-    var sb = window.supabase;
-    if (!sb) return Promise.resolve([]);
-    return sb
-      .from('orders')
-      .select(
-        'id,stripe_session_id,customer_name,customer_email,customer_phone,' +
-          'shipping_address,city,state,postcode,country,' +
-          'billing_address,billing_city,billing_state,billing_postcode,billing_country,' +
-          'amount_total_cents,product_slug,size,quantity,status,created_at,internal_notes,visitor_id,line_items'
-      )
-      .order('created_at', { ascending: false })
-      .limit(1000)
-      .then(function (res) {
-        if (res.error) return [];
-        var rows = res.data || [];
-        return U.filterZybarOrders ? U.filterZybarOrders(rows) : rows;
-      })
-      .catch(function () {
-        return [];
-      });
+    return U.fetchOrders({ limit: 1000 });
   }
 
   function aggregate(orders) {
@@ -238,10 +219,17 @@ window.renderAdmincustomers = function (container) {
       });
     }
 
-    loadOrders().then(function (orders) {
-      customers = aggregate(orders);
-      paintRows();
-    });
+    loadOrders()
+      .then(function (orders) {
+        customers = aggregate(orders);
+        paintRows();
+      })
+      .catch(function (err) {
+        var tbody = document.getElementById('customersTableBody');
+        if (!tbody) return;
+        tbody.innerHTML =
+          '<tr><td colspan="9" class="admin-cell-empty">' + escapeHtml(err.message) + '</td></tr>';
+      });
   }
 
   function filtered() {
@@ -503,13 +491,17 @@ window.renderAdmincustomers = function (container) {
 
   if (detailKey) {
     container.innerHTML = '<div class="admin-loading">Loading customer…</div>';
-    loadOrders().then(function (orders) {
-      customers = aggregate(orders);
-      var found = customers.filter(function (c) {
-        return c.key === detailKey.toLowerCase();
-      })[0];
-      renderDetail(found);
-    });
+    loadOrders()
+      .then(function (orders) {
+        customers = aggregate(orders);
+        var found = customers.filter(function (c) {
+          return c.key === detailKey.toLowerCase();
+        })[0];
+        renderDetail(found);
+      })
+      .catch(function (err) {
+        container.innerHTML = '<p class="admin-error">' + escapeHtml(err.message) + '</p>';
+      });
     return;
   }
 
