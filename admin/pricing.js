@@ -4,11 +4,7 @@
  */
 window.renderAdminpricing = function (container) {
   if (!container) return;
-  var sb = window.supabase;
-  if (!sb) {
-    container.innerHTML = '<p class="admin-error">Supabase not configured.</p>';
-    return;
-  }
+  var api = window.AdminCatalog;
 
   container.innerHTML =
     '<h2 class="admin-page-title">Pricing</h2>' +
@@ -52,20 +48,15 @@ window.renderAdminpricing = function (container) {
     el.style.color = isError ? '#dc3545' : '#16a34a';
   }
 
-  function bustPricingCache() {
-    var origin = window.location.origin;
-    fetch(origin + '/api/pricing?refresh=1', { cache: 'no-store' }).catch(function () {});
+  function loadPricing() {
+    return api.request('GET', 'pricing');
   }
 
-  function loadShippingMethods() {
+  function loadShippingMethods(pricing) {
     var table = document.getElementById('shippingMethodsTable');
-    return sb
-      .from('shipping_methods')
-      .select('*')
-      .order('sort_order', { ascending: true })
-      .then(function (res) {
-        if (res.error) throw res.error;
-        var rows = res.data || [];
+    return pricing
+      .then(function (data) {
+        var rows = data.shippingMethods || [];
         if (!rows.length) {
           table.innerHTML = '<p style="color:#6b7280;">No shipping methods found. Run the store pricing migration.</p>';
           return;
@@ -119,8 +110,7 @@ window.renderAdminpricing = function (container) {
               description: tr.querySelector('[data-field="description"]').value.trim() || null,
               price_usd: parseFloat(tr.querySelector('[data-field="price_usd"]').value),
               is_default: tr.querySelector('[data-field="is_default"]').checked,
-              active: tr.querySelector('[data-field="active"]').checked,
-              updated_at: new Date().toISOString()
+              active: tr.querySelector('[data-field="active"]').checked
             };
             if (!payload.label || !Number.isFinite(payload.price_usd) || payload.price_usd < 0) {
               btn.disabled = false;
@@ -128,26 +118,10 @@ window.renderAdminpricing = function (container) {
               alert('Enter a valid label and price.');
               return;
             }
-            var chain = sb.from('shipping_methods').update(payload).eq('code', code);
-            chain
-              .then(function (res) {
-                if (res.error) throw res.error;
-                if (payload.is_default) {
-                  return sb
-                    .from('shipping_methods')
-                    .update({ is_default: false, updated_at: new Date().toISOString() })
-                    .neq('code', code)
-                    .then(function () {
-                      return sb
-                        .from('shipping_methods')
-                        .update({ is_default: true, updated_at: new Date().toISOString() })
-                        .eq('code', code);
-                    });
-                }
-              })
+            api
+              .request('PATCH', 'shipping-methods/' + encodeURIComponent(code), payload)
               .then(function () {
-                bustPricingCache();
-                return loadShippingMethods();
+                return loadShippingMethods(loadPricing());
               })
               .catch(function (err) {
                 alert((err && err.message) || 'Could not save shipping method.');
@@ -167,15 +141,11 @@ window.renderAdminpricing = function (container) {
       });
   }
 
-  function loadPowerUpgrades() {
+  function loadPowerUpgrades(pricing) {
     var table = document.getElementById('powerUpgradesTable');
-    return sb
-      .from('power_upgrades')
-      .select('*')
-      .order('power_type', { ascending: true })
-      .then(function (res) {
-        if (res.error) throw res.error;
-        var rows = res.data || [];
+    return pricing
+      .then(function (data) {
+        var rows = data.powerUpgrades || [];
         if (!rows.length) {
           table.innerHTML = '<p style="color:#6b7280;">No power upgrades found.</p>';
           return;
@@ -221,8 +191,7 @@ window.renderAdminpricing = function (container) {
             var payload = {
               label: tr.querySelector('[data-field="label"]').value.trim(),
               price_usd: parseFloat(tr.querySelector('[data-field="price_usd"]').value),
-              active: tr.querySelector('[data-field="active"]').checked,
-              updated_at: new Date().toISOString()
+              active: tr.querySelector('[data-field="active"]').checked
             };
             if (!payload.label || !Number.isFinite(payload.price_usd) || payload.price_usd < 0) {
               btn.disabled = false;
@@ -230,13 +199,10 @@ window.renderAdminpricing = function (container) {
               alert('Enter a valid label and price.');
               return;
             }
-            sb.from('power_upgrades')
-              .update(payload)
-              .eq('power_type', powerType)
-              .then(function (res) {
-                if (res.error) throw res.error;
-                bustPricingCache();
-                return loadPowerUpgrades();
+            api
+              .request('PATCH', 'power-upgrades/' + encodeURIComponent(powerType), payload)
+              .then(function () {
+                return loadPowerUpgrades(loadPricing());
               })
               .catch(function (err) {
                 alert((err && err.message) || 'Could not save power upgrade.');
@@ -256,15 +222,11 @@ window.renderAdminpricing = function (container) {
       });
   }
 
-  function loadDiscountCodes() {
+  function loadDiscountCodes(pricing) {
     var table = document.getElementById('discountCodesTable');
-    return sb
-      .from('discount_codes')
-      .select('*')
-      .order('code', { ascending: true })
-      .then(function (res) {
-        if (res.error) throw res.error;
-        var rows = res.data || [];
+    return pricing
+      .then(function (data) {
+        var rows = data.discountCodes || [];
         if (!rows.length) {
           table.innerHTML = '<p style="color:#6b7280;">No discount codes yet.</p>';
           return;
@@ -323,8 +285,7 @@ window.renderAdminpricing = function (container) {
               discount_type: tr.querySelector('[data-field="discount_type"]').value,
               value_usd: parseFloat(tr.querySelector('[data-field="value_usd"]').value),
               min_order_usd: parseFloat(tr.querySelector('[data-field="min_order_usd"]').value) || 0,
-              active: tr.querySelector('[data-field="active"]').checked,
-              updated_at: new Date().toISOString()
+              active: tr.querySelector('[data-field="active"]').checked
             };
             if (!Number.isFinite(payload.value_usd) || payload.value_usd < 0) {
               btn.disabled = false;
@@ -332,13 +293,10 @@ window.renderAdminpricing = function (container) {
               alert('Enter a valid discount value.');
               return;
             }
-            sb.from('discount_codes')
-              .update(payload)
-              .eq('code', code)
-              .then(function (res) {
-                if (res.error) throw res.error;
-                bustPricingCache();
-                return loadDiscountCodes();
+            api
+              .request('PATCH', 'discount-codes/' + encodeURIComponent(code), payload)
+              .then(function () {
+                return loadDiscountCodes(loadPricing());
               })
               .catch(function (err) {
                 alert((err && err.message) || 'Could not save discount code.');
@@ -381,23 +339,20 @@ window.renderAdminpricing = function (container) {
         btn.disabled = true;
         btn.textContent = 'Saving…';
       }
-      sb.from('discount_codes')
-        .upsert({
+      api
+        .request('POST', 'discount-codes', {
           code: code,
           label: label || null,
           discount_type: discountType,
           value_usd: valueUsd,
           min_order_usd: minOrder,
-          active: true,
-          updated_at: new Date().toISOString()
+          active: true
         })
-        .then(function (res) {
-          if (res.error) throw res.error;
+        .then(function () {
           discountForm.reset();
           document.getElementById('discountMinOrder').value = '0';
           setMsg(discountMsg, 'Discount code saved.', false);
-          bustPricingCache();
-          return loadDiscountCodes();
+          return loadDiscountCodes(loadPricing());
         })
         .catch(function (err) {
           setMsg(discountMsg, (err && err.message) || 'Could not save discount code.', true);
@@ -411,7 +366,8 @@ window.renderAdminpricing = function (container) {
     });
   }
 
-  loadShippingMethods();
-  loadPowerUpgrades();
-  loadDiscountCodes();
+  var initialPricing = loadPricing();
+  loadShippingMethods(initialPricing);
+  loadPowerUpgrades(initialPricing);
+  loadDiscountCodes(initialPricing);
 };

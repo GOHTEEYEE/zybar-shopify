@@ -26,43 +26,18 @@ BEGIN
   END IF;
 END $$;
 
--- 2) (Optional but useful) allow anon insert/update/delete in this project
--- because admin currently uses anon client + code login (no Supabase Auth).
--- If you later add proper Supabase auth, replace these with role-based policies.
-DROP POLICY IF EXISTS "Allow anon manage products" ON public.products;
-CREATE POLICY "Allow anon manage products"
-  ON public.products
-  FOR ALL
-  USING (true)
-  WITH CHECK (true);
+-- 2) The admin writes products and images through server.js with the service role
+-- key. Never add insert, update or delete policies for anon here: that key is public.
+-- See migrations/20261231130000_catalog_revoke_public_writes.sql.
 
 -- 3) Create storage bucket for product images (public).
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('product-images', 'product-images', true)
 ON CONFLICT (id) DO NOTHING;
 
--- 4) Storage policies for uploading/reading product images.
+-- 4) Storage policy for reading product images.
 DROP POLICY IF EXISTS "Public can read product images" ON storage.objects;
 CREATE POLICY "Public can read product images"
   ON storage.objects
   FOR SELECT
-  USING (bucket_id = 'product-images');
-
-DROP POLICY IF EXISTS "Anon can upload product images" ON storage.objects;
-CREATE POLICY "Anon can upload product images"
-  ON storage.objects
-  FOR INSERT
-  WITH CHECK (bucket_id = 'product-images');
-
-DROP POLICY IF EXISTS "Anon can update product images" ON storage.objects;
-CREATE POLICY "Anon can update product images"
-  ON storage.objects
-  FOR UPDATE
-  USING (bucket_id = 'product-images')
-  WITH CHECK (bucket_id = 'product-images');
-
-DROP POLICY IF EXISTS "Anon can delete product images" ON storage.objects;
-CREATE POLICY "Anon can delete product images"
-  ON storage.objects
-  FOR DELETE
   USING (bucket_id = 'product-images');
