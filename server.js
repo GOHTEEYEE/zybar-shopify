@@ -1602,7 +1602,7 @@ app.post('/api/chatbot', async (req, res) => {
   }
 });
 
-app.get('/api/chatbot-conversations', async (req, res) => {
+app.get('/api/chatbot-conversations', requireAdminSession, async (req, res) => {
   try {
     const result = await fetchChatbotConversations(req.query.limit);
     return res.json(result);
@@ -3735,7 +3735,7 @@ app.post('/api/custom-leads/sync', express.json({ limit: '256kb' }), async (req,
   }
 });
 
-app.get('/api/customer-activity/custom-leads', async (req, res) => {
+app.get('/api/customer-activity/custom-leads', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Custom leads not configured' });
   try {
     const data = await CustomLeads.list(supabase, req.query || {});
@@ -3949,7 +3949,7 @@ app.get('/api/pricing', async (req, res) => {
 });
 
 // ----- Customer Activity (admin intelligence) -----
-app.get('/api/customer-activity', async (req, res) => {
+app.get('/api/customer-activity', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Not configured' });
   try {
     const data = await CustomerActivity.listActivities(supabase, req.query || {});
@@ -3960,7 +3960,7 @@ app.get('/api/customer-activity', async (req, res) => {
   }
 });
 
-app.get('/api/customer-activity/detail', async (req, res) => {
+app.get('/api/customer-activity/detail', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Not configured' });
   const visitorId = typeof req.query.visitor_id === 'string' ? req.query.visitor_id.trim() : '';
   if (!visitorId) return res.status(400).json({ error: 'visitor_id required' });
@@ -3974,7 +3974,7 @@ app.get('/api/customer-activity/detail', async (req, res) => {
   }
 });
 
-app.get('/api/customer-activity/leads', async (req, res) => {
+app.get('/api/customer-activity/leads', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Not configured' });
   try {
     const LeadStatus = require('./lib/lead-status.js');
@@ -4032,7 +4032,7 @@ app.get('/api/customer-activity/leads', async (req, res) => {
   }
 });
 
-app.get('/api/customer-activity/abandoned', async (req, res) => {
+app.get('/api/customer-activity/abandoned', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Not configured' });
   try {
     const data = await CustomerActivity.listAbandoned(supabase, req.query || {});
@@ -4042,7 +4042,7 @@ app.get('/api/customer-activity/abandoned', async (req, res) => {
   }
 });
 
-app.get('/api/customer-activity/countries', async (req, res) => {
+app.get('/api/customer-activity/countries', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Not configured' });
   try {
     const data = await CustomerActivity.countryAnalytics(supabase, req.query || {});
@@ -4052,7 +4052,7 @@ app.get('/api/customer-activity/countries', async (req, res) => {
   }
 });
 
-app.get('/api/customer-activity/traffic', async (req, res) => {
+app.get('/api/customer-activity/traffic', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Not configured' });
   try {
     const data = await CustomerActivity.trafficAnalytics(supabase, req.query || {});
@@ -4940,7 +4940,7 @@ function parseAnalyticsRange(req) {
   return { start: start.toISOString(), end: endExcl.toISOString() };
 }
 
-app.get('/api/analytics/dashboard', async (req, res) => {
+app.get('/api/analytics/dashboard', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -4989,7 +4989,7 @@ app.get('/api/analytics/dashboard', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/overview', async (req, res) => {
+app.get('/api/analytics/overview', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5006,7 +5006,7 @@ app.get('/api/analytics/overview', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/funnel', async (req, res) => {
+app.get('/api/analytics/funnel', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5029,7 +5029,7 @@ app.get('/api/analytics/funnel', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/carts', async (req, res) => {
+app.get('/api/analytics/carts', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5057,7 +5057,7 @@ app.get('/api/analytics/carts', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/abandoned', async (req, res) => {
+app.get('/api/analytics/abandoned', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const limit = Math.min(200, parseInt(req.query.limit, 10) || 50);
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
@@ -5073,7 +5073,7 @@ app.get('/api/analytics/abandoned', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/trends', async (req, res) => {
+app.get('/api/analytics/trends', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   const rawGran = String(req.query.granularity || 'day').toLowerCase();
@@ -5097,7 +5097,7 @@ app.get('/api/analytics/trends', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/distributions', async (req, res) => {
+app.get('/api/analytics/distributions', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5113,7 +5113,7 @@ app.get('/api/analytics/distributions', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/products', async (req, res) => {
+app.get('/api/analytics/products', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5129,7 +5129,7 @@ app.get('/api/analytics/products', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/traffic', async (req, res) => {
+app.get('/api/analytics/traffic', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5158,7 +5158,7 @@ app.get('/api/analytics/traffic', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/geo-traffic', async (req, res) => {
+app.get('/api/analytics/geo-traffic', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const range = parseAnalyticsRange(req);
   try {
@@ -5174,7 +5174,7 @@ app.get('/api/analytics/geo-traffic', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/realtime', async (req, res) => {
+app.get('/api/analytics/realtime', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   try {
     const data = await AnalyticsFallback.rpcOrFallback(
@@ -5189,7 +5189,7 @@ app.get('/api/analytics/realtime', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/metric/:key/summary', async (req, res) => {
+app.get('/api/analytics/metric/:key/summary', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const MetricDetail = require('./lib/analytics-metric-detail.js');
   const key = String(req.params.key || '').toLowerCase();
@@ -5212,7 +5212,7 @@ app.get('/api/analytics/metric/:key/summary', async (req, res) => {
   }
 });
 
-app.get('/api/analytics/metric/:key/rows', async (req, res) => {
+app.get('/api/analytics/metric/:key/rows', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Analytics not configured' });
   const MetricDetail = require('./lib/analytics-metric-detail.js');
   const key = String(req.params.key || '').toLowerCase();

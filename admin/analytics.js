@@ -64,60 +64,27 @@ window.renderAdminanalytics = function (container) {
       });
   }
 
-  function rpc(name, params) {
-    var sb = window.supabase;
-    if (!sb) return Promise.resolve(null);
-    return sb
-      .rpc(name, params)
-      .then(function (res) {
-        if (res.error) throw res.error;
-        return res.data;
-      })
-      .catch(function () {
-        return null;
-      });
-  }
-
   function loadOverview() {
-    return fetchJson('/api/analytics/overview').then(function (data) {
-      if (data && (data.unique_visitors != null || data.product_views != null || data.orders != null)) return data;
-      return rpc('get_shopify_analytics_overview', { p_start: range.start, p_end: range.end });
-    });
+    return fetchJson('/api/analytics/overview');
   }
 
   function loadTrends() {
     var gran = granularityForRange();
-    return fetchJson('/api/analytics/trends?granularity=' + encodeURIComponent(gran)).then(function (data) {
-      if (data && (data.visitors || data.orders || data.revenue)) return data;
-      return rpc('get_analytics_trends', {
-        p_start: range.start,
-        p_end: range.end,
-        p_granularity: gran
-      });
-    });
+    return fetchJson('/api/analytics/trends?granularity=' + encodeURIComponent(gran));
   }
 
   function loadFunnel() {
     return fetchJson('/api/analytics/funnel').then(function (data) {
-      if (data && Array.isArray(data.steps)) return data.steps;
-      return rpc('get_shopify_conversion_funnel', { p_start: range.start, p_end: range.end }).then(function (steps) {
-        return Array.isArray(steps) ? steps : [];
-      });
+      return data && Array.isArray(data.steps) ? data.steps : [];
     });
   }
 
   function loadCarts() {
-    return fetchJson('/api/analytics/carts').then(function (data) {
-      if (data && typeof data.total_add_to_cart !== 'undefined') return data;
-      return rpc('get_cart_analytics_summary', { p_start: range.start, p_end: range.end });
-    });
+    return fetchJson('/api/analytics/carts');
   }
 
   function loadProducts() {
-    return fetchJson('/api/analytics/products').then(function (data) {
-      if (data && (data.most_viewed || data.most_added || data.highest_revenue)) return data;
-      return rpc('get_shopify_top_products', { p_start: range.start, p_end: range.end });
-    });
+    return fetchJson('/api/analytics/products');
   }
 
   function loadTraffic() {

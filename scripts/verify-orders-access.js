@@ -1,20 +1,48 @@
 /**
- * Check that the public Supabase anon key cannot read customer orders.
+ * Check that the public Supabase anon key cannot read customer orders, profiles or activity.
  * Only asks for row counts; never downloads or prints customer data.
  *
  *   node scripts/verify-orders-access.js
- *     After the migration: fails while the anon key can still see orders.
+ *     After both 20261231 migrations: fails while the anon key can still see them.
  *   node scripts/verify-orders-access.js --deployed https://<store domain>
- *     Before the migration: fails unless the live admin already loads orders
- *     through /api/admin/orders and that endpoint refuses anonymous calls.
+ *     Before the migrations: fails unless the live admin already loads orders
+ *     through /api/admin/orders and the admin endpoints refuse anonymous calls.
  */
 const fs = require('fs');
 const path = require('path');
 
+// Admin endpoints that return customer or store data. All must refuse anonymous calls.
+const ADMIN_ROUTES = [
+  '/api/admin/orders?limit=1',
+  '/api/chatbot-conversations?limit=1',
+  '/api/contact-inquiries',
+  '/api/customer-activity',
+  '/api/customer-activity/detail',
+  '/api/customer-activity/leads',
+  '/api/customer-activity/custom-leads',
+  '/api/customer-activity/abandoned',
+  '/api/customer-activity/countries',
+  '/api/customer-activity/traffic',
+  '/api/analytics/dashboard',
+  '/api/analytics/overview',
+  '/api/analytics/funnel',
+  '/api/analytics/carts',
+  '/api/analytics/abandoned',
+  '/api/analytics/trends',
+  '/api/analytics/distributions',
+  '/api/analytics/products',
+  '/api/analytics/traffic',
+  '/api/analytics/geo-traffic',
+  '/api/analytics/realtime',
+  '/api/analytics/metric/orders/summary',
+  '/api/analytics/metric/orders/rows'
+];
 const ADMIN_FILES = ['utils', 'orders', 'customers', 'dashboard', 'analytics', 'router'];
+// Tables the migrations close. Any visible row fails the check.
+const CLOSED_TABLES = ['orders', 'customer_profiles', 'events', 'sessions', 'page_views'];
 // Other tables holding customer data. Reported, but they do not fail the check.
 const OTHER_TABLES = [
-  'customer_profiles', 'events', 'sessions', 'page_views', 'analytics_visitors',
+  'analytics_visitors',
   'custom_orders', 'custom_leads', 'checkout_snapshots', 'cart_sessions', 'cart_session_items',
   'newsletter_subscribers', 'contact_inquiries', 'luneva_inquiries', 'lead_journeys',
   'action_queue', 'campaign_send_logs', 'marketing_history', 'email_events',
@@ -28,8 +56,16 @@ function report(ok, message) {
 }
 
 async function checkDeployed(base) {
-  const api = await fetch(new URL('/api/admin/orders?limit=1', base));
-  report(api.status === 401, '/api/admin/orders without login returns ' + api.status + ' (want 401)');
+  const statuses = await Promise.all(ADMIN_ROUTES.map(async function (route) {
+    const res = await fetch(new URL(route, base));
+    if (res.body) await res.body.cancel();
+    return res.status;
+  }));
+  ADMIN_ROUTES.forEach(function (route, i) {
+    report(statuses[i] === 401, route + ' without login returns ' + statuses[i] + ' (want 401)');
+  });
+  const auth = await (await fetch(new URL('/admin/auth.js?check=' + Date.now(), base))).text();
+  report(auth.includes('customer-activity'), 'admin/auth.js sends the login token to those routes');
   for (const name of ADMIN_FILES) {
     const res = await fetch(new URL('/admin/' + name + '.js?check=' + Date.now(), base));
     const source = await res.text();
@@ -61,8 +97,10 @@ async function checkAnonKey() {
     return { rows: Number(count[1]), text: count[1] + ' rows visible' };
   }
 
-  const orders = await access('orders');
-  report(orders.rows === 0, 'orders with the anon key: ' + orders.text);
+  for (const table of CLOSED_TABLES) {
+    const result = await access(table);
+    report(result.rows === 0, table + ' with the anon key: ' + result.text);
+  }
   for (const table of OTHER_TABLES) {
     const result = await access(table);
     console.log((result.rows ? 'WARN  ' : 'ok    ') + table + ': ' + result.text);

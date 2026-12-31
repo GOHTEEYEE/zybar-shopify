@@ -47,10 +47,24 @@
       : '';
   }
 
+  // Same-origin API routes that server.js puts behind requireAdminSession.
+  // Resolved first, because some pages call them with an absolute URL.
+  var ADMIN_API = /^\/api\/(?:admin[\/-]|analytics\/|customer-activity(?:\/|$)|chatbot-conversations$)/;
+
+  function adminApiPath(input) {
+    var url;
+    try {
+      url = new URL(input && input.url ? input.url : String(input), window.location.href);
+    } catch (e) {
+      return '';
+    }
+    return url.origin === window.location.origin && ADMIN_API.test(url.pathname) ? url.pathname : '';
+  }
+
   window.fetch = function (input, init) {
-    var url = typeof input === 'string' ? input : input && input.url ? input.url : '';
+    var adminPath = adminApiPath(input);
     var options = Object.assign({}, init || {});
-    if (/^\/api\/admin(?:\/|-)/.test(url)) {
+    if (adminPath) {
       var headers = new Headers(options.headers || (input && input.headers) || {});
       var token = getToken();
       if (token && !headers.has('Authorization')) {
@@ -61,8 +75,8 @@
     return nativeFetch(input, options).then(function (response) {
       if (
         response.status === 401 &&
-        /^\/api\/admin(?:\/|-)/.test(url) &&
-        url.indexOf('/api/admin/auth/login') !== 0
+        adminPath &&
+        adminPath !== '/api/admin/auth/login'
       ) {
         clearSession();
       }
