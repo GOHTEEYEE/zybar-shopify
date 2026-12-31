@@ -1,6 +1,6 @@
 -- Last step of the public access lockdown; run after the other 20261231 files.
 --   1. The remaining private tables: service role only. The browser never uses
---      them, and some still had policies letting anyone insert or change carts.
+--      them, and some let anyone who signs up read chats and inquiries.
 --   2. Reviews: the public may read them (approved only, by policy), not write.
 --   3. Sign-up can no longer choose the "admin" role, and nobody can edit a role.
 --   4. Customer photos: no public listing or upload. Photo links keep working,
@@ -19,7 +19,7 @@ BEGIN
     'custom_orders', 'newsletter_subscribers', 'email_events', 'email_templates',
     'journeys', 'journey_steps', 'lead_journeys', 'marketing_history', 'action_queue',
     'campaign_send_logs', 'workflow_definitions', 'workflow_executions',
-    'workflow_execution_logs'
+    'workflow_execution_logs', 'chatbot_sessions', 'chatbot_messages'
   ] LOOP
     IF to_regclass('public.' || t) IS NULL THEN
       RAISE NOTICE 'Not in this database, skipped: %', t;
