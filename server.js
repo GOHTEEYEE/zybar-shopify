@@ -630,7 +630,32 @@ app.post(
       event.type === 'checkout.session.completed' ||
       event.type === 'checkout.session.async_payment_succeeded'
     ) {
-      const session = event.data.object;
+      // Never trust the event body: anyone holding the signing secret could forge
+      // a paid order. Use what Stripe itself says about this session.
+      const eventSessionId = String((event.data.object && event.data.object.id) || '');
+      if (!eventSessionId.startsWith('cs_')) {
+        return res.status(400).json({ error: 'Invalid checkout session' });
+      }
+      if (!stripe) {
+        console.error('STRIPE_SECRET_KEY is not set; cannot verify checkout session');
+        return res.status(500).json({ error: 'Stripe is not configured' });
+      }
+      let session;
+      try {
+        session = await stripe.checkout.sessions.retrieve(eventSessionId, {}, { timeout: 10000 });
+      } catch (err) {
+        if (err && err.code === 'resource_missing') {
+          console.error('Webhook rejected: Stripe has no checkout session', eventSessionId);
+          return res.status(400).json({ error: 'Unknown checkout session' });
+        }
+        // A non-2xx reply makes Stripe send the event again later.
+        console.error('Webhook could not verify session', eventSessionId, err && err.message);
+        return res.status(500).json({ error: 'Could not verify checkout session' });
+      }
+      if (session.status !== 'complete') {
+        console.error('Webhook rejected: checkout session not complete', eventSessionId);
+        return res.status(400).json({ error: 'Checkout session is not complete' });
+      }
       console.log(
         'Checkout completed:',
         event.type,
