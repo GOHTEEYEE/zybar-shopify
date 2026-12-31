@@ -4,4 +4,4 @@ Allow: /
 Disallow: /admin/
 Disallow: /private/
 
-Sitemap: https://zybar-ledcar.pages.dev/sitemap.xml
+Sitemap: https://www.zybar.shop/sitemap.xml

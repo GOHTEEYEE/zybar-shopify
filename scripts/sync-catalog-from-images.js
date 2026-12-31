@@ -83,7 +83,7 @@ function productPageTemplate(slug, name, imagePath, price30) {
     '    <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
     '    <title>' + name + ' LED Wall Art | ZYBAR</title>',
     '    <meta name="description" content="' + safeName + ' LED wall art by ZYBAR. Premium automotive light painting available in 30x45 and 40x60 cm." />',
-    '    <link rel="canonical" href="https://zybar-ledcar.pages.dev/products/' + slug + '/" />',
+    '    <link rel="canonical" href="https://www.zybar.shop/products/' + slug + '/" />',
     '    <link rel="stylesheet" href="/styles.css?v=ql1" />',
     '    <script src="/js/nav-drawer.js?v=conv1" defer></script>',
     '  </head>',
@@ -316,7 +316,7 @@ async function updateCollectionsAll(productsCfg, imageMap) {
   const products = productsCfg.products || [];
 
   const items = products.map(function (p, idx) {
-    return '              { "@type": "ListItem", "position": ' + (idx + 1) + ', "url": "https://zybar-ledcar.pages.dev/products/' + p.slug + '/" }';
+    return '              { "@type": "ListItem", "position": ' + (idx + 1) + ', "url": "https://www.zybar.shop/products/' + p.slug + '/" }';
   }).join(',\n');
   html = html.replace(
     /("itemListElement"\s*:\s*\[)[\s\S]*?(\n\s*\]\s*\n\s*\}\s*\n\s*\]\s*\n\s*\}\s*<\/script>)/,
@@ -435,12 +435,12 @@ run().catch(function (err) {
 
 function updateSitemap(productsCfg) {
   const staticEntries = [
-    { loc: 'https://zybar-ledcar.pages.dev/', changefreq: 'weekly', priority: '1.0' },
-    { loc: 'https://zybar-ledcar.pages.dev/contact.html', changefreq: 'monthly', priority: '0.8' }
+    { loc: 'https://www.zybar.shop/', changefreq: 'weekly', priority: '1.0' },
+    { loc: 'https://www.zybar.shop/contact.html', changefreq: 'monthly', priority: '0.8' }
   ];
   const productEntries = (productsCfg.products || []).map(function (p) {
     return {
-      loc: 'https://zybar-ledcar.pages.dev/products/' + p.slug + '/',
+      loc: 'https://www.zybar.shop/products/' + p.slug + '/',
       changefreq: 'monthly',
       priority: '0.8'
     };
