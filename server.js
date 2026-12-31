@@ -16,6 +16,7 @@ const OpenAI = require('openai');
 const { createClient } = require('@supabase/supabase-js');
 const Pricing = require('./lib/pricing.js');
 const AnalyticsFallback = require('./lib/analytics-fallback.js');
+const AdminCatalog = require('./lib/admin-catalog.js');
 const AdminOrders = require('./lib/admin-orders.js');
 const BrandAnalytics = require('./lib/brand-analytics.js');
 const LunevaCurrency = require('./lib/luneva-currency.js');
@@ -3827,6 +3828,66 @@ app.get('/api/admin/orders/:id', requireAdminSession, adminOrdersRoute(async (re
   return { order: await AdminOrders.getOrder(supabase, req.params.id) };
 }));
 
+// Prices, discount codes and products for the admin pages. The browser must never
+// write these tables or the product-images bucket with the public anon key.
+function adminCatalogRoute(run) {
+  return async function (req, res) {
+    if (!supabase) return res.status(503).json({ error: 'Catalog not configured' });
+    res.set('Cache-Control', 'no-store');
+    try {
+      const result = await run(req);
+      if (req.method !== 'GET') Pricing.invalidateCatalogCache();
+      return res.json(result || { ok: true });
+    } catch (err) {
+      if (err instanceof AdminCatalog.CatalogError) {
+        return res.status(err.status).json({ error: err.message });
+      }
+      console.error(req.method + ' ' + req.path + ' error:', err && err.message);
+      return res.status(500).json({ error: (err && err.message) || 'Request failed' });
+    }
+  };
+}
+
+app.get('/api/admin/pricing', requireAdminSession, adminCatalogRoute(function () {
+  return AdminCatalog.getPricing(supabase);
+}));
+
+app.patch('/api/admin/shipping-methods/:code', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.updateShippingMethod(supabase, req.params.code, req.body || {});
+}));
+
+app.patch('/api/admin/power-upgrades/:type', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.updatePowerUpgrade(supabase, req.params.type, req.body || {});
+}));
+
+app.post('/api/admin/discount-codes', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.saveDiscountCode(supabase, req.body || {});
+}));
+
+app.patch('/api/admin/discount-codes/:code', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.updateDiscountCode(supabase, req.params.code, req.body || {});
+}));
+
+app.get('/api/admin/products', requireAdminSession, adminCatalogRoute(async function () {
+  return { products: await AdminCatalog.listProducts(supabase) };
+}));
+
+app.post('/api/admin/products', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.saveProduct(supabase, req.body || {});
+}));
+
+app.patch('/api/admin/products/:id', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.updateProduct(supabase, req.params.id, req.body || {});
+}));
+
+app.post('/api/admin/product-images', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.createImageUpload(supabase, req.body || {});
+}));
+
+app.delete('/api/admin/product-images/:path', requireAdminSession, adminCatalogRoute(function (req) {
+  return AdminCatalog.deleteImage(supabase, req.params.path);
+}));
+
 app.get('/api/admin/orders/:id/shipping', requireAdminSession, async (req, res) => {
   if (!supabase) return res.status(503).json({ error: 'Orders not configured' });
   try {
@@ -3941,7 +4002,9 @@ app.get('/api/pricing', async (req, res) => {
     }
     const catalog = await Pricing.loadCatalog(supabase, { force: req.query.refresh === '1' });
     res.set('Cache-Control', 'public, max-age=15, stale-while-revalidate=30');
-    return res.json(catalog);
+    // Anyone can call this, so it lists only the member codes the storefront looks up.
+    const discountCodes = MemberPricing.memberDiscountCodes(catalog.discountCodes);
+    return res.json(Object.assign({}, catalog, { discountCodes: discountCodes }));
   } catch (err) {
     console.error('GET /api/pricing error:', err);
     return res.status(500).json({ error: err.message || 'Failed to load pricing' });

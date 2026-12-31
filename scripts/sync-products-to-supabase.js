@@ -5,7 +5,7 @@
  * 40x60 stay correct. Pages without a fixed price (custom, LUNEVA) stay null.
  * Dry run (no writes): node scripts/sync-products-to-supabase.js --dry-run
  * Run: node scripts/sync-products-to-supabase.js  (or npm run sync-products)
- * Requires: SUPABASE_URL and SUPABASE_ANON_KEY in .env (or uses admin defaults).
+ * Requires: SUPABASE_SERVICE_ROLE_KEY in .env (the public anon key cannot write products).
  */
 const path = require('path');
 const fs = require('fs');
@@ -17,19 +17,19 @@ const { createClient } = require('@supabase/supabase-js');
 
 const supabaseUrl =
   (process.env.SUPABASE_URL || '').trim() || 'https://haebgpoowyrsufhqfexw.supabase.co';
-const supabaseKey =
-  (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim() ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhhZWJncG9vd3lyc3VmaHFmZXh3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzMxODgwNTMsImV4cCI6MjA4ODc2NDA1M30.pMmj4-9-s7sAlYBIVm6ZU-ixxRa4aiBUyPTM9XOlnXQ';
+const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+const DRY_RUN = process.argv.includes('--dry-run');
 
-if (!supabaseUrl || !supabaseKey) {
-  console.error('Missing SUPABASE_URL or SUPABASE_ANON_KEY. Set them in .env or use defaults.');
+if (!supabaseKey && !DRY_RUN) {
+  console.error('Missing SUPABASE_SERVICE_ROLE_KEY. Set it in .env.');
   process.exit(1);
 }
 
-const supabase = createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
+const supabase = DRY_RUN
+  ? null
+  : createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false } });
 
 const productsDir = path.join(projectRoot, 'products');
-const DRY_RUN = process.argv.includes('--dry-run');
 
 const productsJson = JSON.parse(
   fs.readFileSync(path.join(projectRoot, 'data', 'products.json'), 'utf8')

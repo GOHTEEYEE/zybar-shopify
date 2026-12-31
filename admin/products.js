@@ -4,11 +4,7 @@
  */
 window.renderAdminproducts = function (container) {
   if (!container) return;
-  var sb = window.supabase;
-  if (!sb) {
-    container.innerHTML = '<p class="admin-error">Supabase not configured.</p>';
-    return;
-  }
+  var api = window.AdminCatalog;
 
   container.innerHTML =
     '<div class="admin-page-header">' +
@@ -26,7 +22,7 @@ window.renderAdminproducts = function (container) {
     '    <div class="admin-form-group"><label for="productPrice40">Price 40x60 (USD)</label><input id="productPrice40" type="number" min="0" step="0.01" required placeholder="150.00" /></div>' +
     '    <div class="admin-form-group"><label for="productDescription">Description</label><textarea id="productDescription" rows="6" placeholder="One feature per line. Press Enter for new row.&#10;🎨 Handmade LED Car Art&#10;💡 Multiple Lighting Modes..."></textarea></div>' +
     '    <div class="admin-form-group"><label for="productStatus">Status</label><select id="productStatus"><option value="active">active</option><option value="deactive">deactive</option></select></div>' +
-    '    <div class="admin-form-group"><label for="productImage">Image</label><input id="productImage" type="file" accept="image/*" /></div>' +
+    '    <div class="admin-form-group"><label for="productImage">Image</label><input id="productImage" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" /></div>' +
     '    <button type="submit" class="admin-btn-primary">Save Product</button>' +
     '    <p id="productFormMsg" style="margin-top:10px;font-size:13px;"></p>' +
     '  </form>' +
@@ -116,7 +112,7 @@ window.renderAdminproducts = function (container) {
       '    <div class="admin-form-group"><label for="editProductStatus">Status</label><select id="editProductStatus"><option value="active">active</option><option value="deactive">deactive</option></select></div>' +
       '    <div class="admin-form-group"><label>Current image</label><div>' + imagePreview + '</div></div>' +
       '    <div class="admin-form-group"><label for="editProductImageUrl">Image path or URL (leave empty to keep current)</label><input id="editProductImageUrl" type="text" placeholder="/Image/product-1.jpg" value="' + escapeHtml(product.image_url || '') + '" /></div>' +
-      '    <div class="admin-form-group"><label for="editProductImage">Upload new image (optional)</label><input id="editProductImage" type="file" accept="image/*" /></div>' +
+      '    <div class="admin-form-group"><label for="editProductImage">Upload new image (optional)</label><input id="editProductImage" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" /></div>' +
       '    <button type="submit" class="admin-btn-primary">Update Product</button>' +
       '    <button type="button" id="cancelProductEdit" class="admin-btn-secondary">Close</button>' +
       '    <p id="productEditMsg" style="margin-top:10px;font-size:13px;"></p>' +
@@ -183,40 +179,23 @@ window.renderAdminproducts = function (container) {
         }
       }
 
-      function resolveImageUrl() {
-        if (imageFile) {
-          var ext = imageFile.name.split('.').pop() || 'jpg';
-          var filePath = (product.slug || product.id) + '-' + Date.now() + '.' + ext;
-          return sb.storage
-            .from('product-images')
-            .upload(filePath, imageFile, { upsert: true })
-            .then(function (upRes) {
-              if (upRes.error) throw upRes.error;
-              var pub = sb.storage.from('product-images').getPublicUrl(filePath);
-              return (pub && pub.data && pub.data.publicUrl) ? pub.data.publicUrl : product.image_url || null;
-            });
-        }
-        if (imageUrlOverride) return Promise.resolve(imageUrlOverride);
-        return Promise.resolve(product.image_url || null);
-      }
-
-      resolveImageUrl()
-        .then(function (finalImageUrl) {
-          return sb.from('products')
-            .update({
+      api
+        .saveWithImage(
+          imageFile,
+          product.slug || product.id,
+          imageUrlOverride || product.image_url || null,
+          function (imageUrl) {
+            return api.request('PATCH', 'products/' + encodeURIComponent(product.id), {
               name: name,
-              price_rm: price30,
-              price_30x45_rm: price30,
-              price_40x60_rm: price40,
-              description: description || null,
+              price_30x45: price30,
+              price_40x60: price40,
+              description: description,
               status: status,
-              image_url: finalImageUrl,
-              updated_at: new Date().toISOString()
-            })
-            .eq('id', product.id);
-        })
-        .then(function (dbRes) {
-          if (dbRes.error) throw dbRes.error;
+              image_url: imageUrl
+            });
+          }
+        )
+        .then(function () {
           setEditMsg('Product updated successfully.', false);
           renderTable();
         })
@@ -233,17 +212,10 @@ window.renderAdminproducts = function (container) {
   }
 
   function renderTable() {
-    sb.from('products')
-      .select('id, name, slug, price_30x45_rm, price_40x60_rm, description, image_url, status, created_at')
-      .order('created_at', { ascending: false })
-      .then(function (res) {
-        var data = (res && res.data) || [];
-        var err = res && res.error;
-        if (err) {
-          document.getElementById('productsTable').innerHTML =
-            '<p class="admin-error">Could not read products. Run <code>supabase/products-management.sql</code> first.</p>';
-          return;
-        }
+    api
+      .request('GET', 'products')
+      .then(function (body) {
+        var data = body.products || [];
         if (!data.length) {
           lastProductRows = [];
           document.getElementById('productsTable').innerHTML = '<p>No products yet.</p>';
@@ -304,8 +276,9 @@ window.renderAdminproducts = function (container) {
           renderEditor(null);
         }
       })
-      .catch(function () {
-        document.getElementById('productsTable').innerHTML = '<p class="admin-error">Failed to load products.</p>';
+      .catch(function (err) {
+        document.getElementById('productsTable').innerHTML =
+          '<p class="admin-error">' + escapeHtml((err && err.message) || 'Failed to load products.') + '</p>';
         renderEditor(null);
       });
   }
@@ -342,21 +315,6 @@ window.renderAdminproducts = function (container) {
       submitBtn.textContent = 'Saving...';
     }
 
-    function finalize(imageUrl) {
-      return sb.from('products').upsert({
-        id: slug,
-        name: name,
-        slug: slug,
-        price_rm: price30,
-        price_30x45_rm: price30,
-        price_40x60_rm: price40,
-        description: description || null,
-        image_url: imageUrl || null,
-        status: status,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'id' });
-    }
-
     function done() {
       if (submitBtn) {
         submitBtn.disabled = false;
@@ -364,25 +322,19 @@ window.renderAdminproducts = function (container) {
       }
     }
 
-    function uploadImageIfAny() {
-      if (!imageFile) return Promise.resolve({ imageUrl: null });
-      var ext = imageFile.name.split('.').pop() || 'jpg';
-      var filePath = slug + '-' + Date.now() + '.' + ext;
-      return sb.storage
-        .from('product-images')
-        .upload(filePath, imageFile, { upsert: true })
-        .then(function (upRes) {
-          if (upRes.error) throw upRes.error;
-          var pub = sb.storage.from('product-images').getPublicUrl(filePath);
-          var imageUrl = pub && pub.data && pub.data.publicUrl ? pub.data.publicUrl : null;
-          return { imageUrl: imageUrl };
+    api
+      .saveWithImage(imageFile, slug, null, function (imageUrl) {
+        return api.request('POST', 'products', {
+          slug: slug,
+          name: name,
+          price_30x45: price30,
+          price_40x60: price40,
+          description: description,
+          image_url: imageUrl,
+          status: status
         });
-    }
-
-    uploadImageIfAny()
-      .then(function (r) { return finalize(r.imageUrl); })
-      .then(function (dbRes) {
-        if (dbRes.error) throw dbRes.error;
+      })
+      .then(function () {
         setMsg('Product saved successfully.', false);
         form.reset();
         document.getElementById('productStatus').value = 'active';
