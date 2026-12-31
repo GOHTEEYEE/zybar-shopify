@@ -2776,12 +2776,12 @@ async function persistPaidCheckoutSession(session) {
     baseOrder.created_at = new Date(session.created * 1000).toISOString();
   }
 
-  const extendedOrder = Object.assign({}, baseOrder, {
-    shipping_method: shippingMethod,
-    fulfillment_status: 'unfulfilled',
-    refund_status: 'none',
-    line_items: lineItems
-  });
+  // This upsert runs again on webhook retries and whenever the buyer reopens the
+  // confirmation page. Leave out fulfillment_status and refund_status so it never
+  // resets them; the database defaults new orders to 'unfulfilled'.
+  const extendedOrder = Object.assign({}, baseOrder, { shipping_method: shippingMethod });
+  // A failed snapshot lookup must not erase line items saved earlier.
+  if (lineItems) extendedOrder.line_items = lineItems;
 
   let { error } = await supabase
     .from('orders')
@@ -3293,12 +3293,12 @@ async function persistPayPalOrder(opts) {
     cart_id: opts.cartId || null
   };
 
+  // As with Stripe orders, never write fulfillment_status or refund_status here:
+  // a repeated capture would reset them.
   const extendedOrder = Object.assign({}, baseOrder, {
-    shipping_method: opts.shippingMethod || null,
-    fulfillment_status: 'unfulfilled',
-    refund_status: 'none',
-    line_items: Array.isArray(opts.lineItems) ? opts.lineItems : null
+    shipping_method: opts.shippingMethod || null
   });
+  if (Array.isArray(opts.lineItems)) extendedOrder.line_items = opts.lineItems;
 
   let result = await supabase
     .from('orders')
