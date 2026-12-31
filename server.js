@@ -3801,8 +3801,28 @@ app.get('/api/admin/orders/:id/shipping', requireAdminSession, async (req, res) 
   try {
     const ShippingNotice = require('./lib/shipping-notice.js');
     const summary = await ShippingNotice.shippingSummary(supabase, req.params.id);
+    // Discount actually applied at checkout, for the admin payment breakdown.
+    let checkout = null;
+    const orderRow = await supabase
+      .from('orders')
+      .select('stripe_session_id')
+      .eq('id', req.params.id)
+      .maybeSingle();
+    if (orderRow.data && orderRow.data.stripe_session_id) {
+      const snapshot = await CheckoutSnapshots.getByStripeSessionId(
+        supabase,
+        orderRow.data.stripe_session_id
+      );
+      if (snapshot) {
+        checkout = {
+          discount_usd: Number(snapshot.discount_usd) || 0,
+          discount_code: snapshot.discount_code || null
+        };
+      }
+    }
     return res.json({
       ok: true,
+      checkout: checkout,
       carriers: ShippingNotice.CARRIERS,
       carrier: summary.carrier,
       notice: summary.notice,

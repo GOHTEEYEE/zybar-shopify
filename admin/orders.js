@@ -87,13 +87,237 @@ window.renderAdminorders = function (container) {
       .join(', ') || '—';
   }
 
-  function loadShippingNote(orderId) {
+  function isPriority(o) {
+    return /priority|express|fast/i.test(String((o && o.shipping_method) || ''));
+  }
+
+  function shippingLabel(o) {
+    var code = String((o && o.shipping_method) || '').trim();
+    if (!code) return 'Not recorded';
+    if (isPriority(o)) return 'Priority';
+    return code.charAt(0).toUpperCase() + code.slice(1);
+  }
+
+  function shippingBadge(o) {
+    return (
+      '<span class="order-ship-badge' +
+      (isPriority(o) ? ' is-priority' : '') +
+      '">' +
+      escapeHtml(shippingLabel(o)) +
+      '</span>'
+    );
+  }
+
+  function sizeLabel(size) {
+    var m = /^(\d+)\s*x\s*(\d+)$/i.exec(String(size || '').trim());
+    return m ? m[1] + ' × ' + m[2] + ' cm' : size || 'Not recorded';
+  }
+
+  function powerLabel(power) {
+    if (!power) return 'Not recorded';
+    return power === 'dual' ? 'USB + Battery' : power === 'usb' ? 'USB only' : power;
+  }
+
+  function countryName(code) {
+    var c = String(code || '').trim();
+    if (!/^[A-Za-z]{2}$/.test(c)) return c;
+    try {
+      return new Intl.DisplayNames(['en'], { type: 'region' }).of(c.toUpperCase()) || c;
+    } catch (_) {
+      return c;
+    }
+  }
+
+  function orderItems(o) {
+    if (Array.isArray(o.line_items) && o.line_items.length) return o.line_items;
+    // Without line items, orders.quantity can include the shipping line, so only
+    // trust it on single-product orders.
+    return [{ slug: o.product_slug, size: o.size, quantity: o.product_slug ? o.quantity : null, unrecorded: !o.product_slug }];
+  }
+
+  function unitCount(o) {
+    return orderItems(o).reduce(function (sum, li) {
+      return sum + (Number(li.quantity) || 1);
+    }, 0);
+  }
+
+  function zoomImage(sources, label) {
+    return (
+      '<button type="button" class="order-zoom" data-label="' +
+      escapeHtml(label) +
+      '" aria-label="Enlarge image: ' +
+      escapeHtml(label) +
+      '"><img src="' +
+      escapeHtml(sources[0]) +
+      '" data-fallbacks="' +
+      escapeHtml(sources.slice(1).join('|')) +
+      '" alt="' +
+      escapeHtml(label) +
+      '" /><span class="order-zoom-hint">Click to enlarge</span></button>'
+    );
+  }
+
+  function itemHtml(li) {
+    var slug = li.productSlug || li.slug || '';
+    var name = li.name || (slug ? productLabel({ product_slug: slug }) : 'Product not recorded');
+    var qty = Number(li.quantity) || 1;
+    var unit = Number(li.unitAmountUSD);
+    var custom = li.customConfig || {};
+    var photos = (Array.isArray(custom.photos) ? custom.photos : []).filter(function (p) {
+      return p && /^https?:\/\//i.test(p.url || '');
+    });
+    var images = photos.length
+      ? photos
+          .map(function (p, i) {
+            return zoomImage([p.url], 'Customer photo ' + (i + 1));
+          })
+          .join('')
+      : slug
+        ? zoomImage(
+            ['-1.webp', '-1.jpg', '-1-on.webp', '-1-on.jpg'].map(function (end) {
+              return '/Image/' + encodeURIComponent(slug) + end;
+            }),
+            name
+          )
+        : '';
+    var vehicle = [custom.vehicleBrand, custom.vehicleModel, custom.vehicleYear].filter(Boolean).join(' ');
+    var request = custom.specialRequests || custom.lightingPreference || '';
+    return (
+      '<div class="order-item"><div class="order-item-images">' +
+      images +
+      '</div><div class="order-item-info"><h4>' +
+      escapeHtml(name) +
+      '</h4><dl class="order-specs">' +
+      row('Size', sizeLabel(li.size)) +
+      row('Power', powerLabel(li.powerType)) +
+      row('Quantity', li.unrecorded ? 'Not recorded' : qty) +
+      (unit > 0 ? row('Price each', 'US$' + unit.toFixed(2)) : '') +
+      '</dl>' +
+      (vehicle ? '<p><strong>Vehicle:</strong> ' + escapeHtml(vehicle) + '</p>' : '') +
+      (request ? '<p><strong>Customer request:</strong> ' + escapeHtml(request) + '</p>' : '') +
+      '</div></div>'
+    );
+  }
+
+  function addressLines(order) {
+    return [
+      order.customer_name,
+      order.shipping_address,
+      [order.city, [order.state, order.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+      countryName(order.country)
+    ].filter(Boolean);
+  }
+
+  function priceRows(order, checkout) {
+    var items = orderItems(order);
+    var total = Number(order.amount_total_cents) || 0;
+    var priced =
+      String(order.currency || 'usd').toLowerCase() === 'usd' &&
+      items.every(function (li) {
+        return Number(li.unitAmountUSD) > 0;
+      });
+    var html = '';
+    if (priced) {
+      var subtotal = items.reduce(function (sum, li) {
+        return sum + Math.round(Number(li.unitAmountUSD) * 100) * (Number(li.quantity) || 1);
+      }, 0);
+      html += row('Products', formatUsdCents(subtotal));
+      if (checkout) {
+        // The total is what was charged, so the remainder is the shipping fee.
+        var discount = Math.round((Number(checkout.discount_usd) || 0) * 100);
+        var shippingFee = total - subtotal + discount;
+        if (shippingFee >= 0) {
+          if (discount) {
+            html += row(
+              'Discount' + (checkout.discount_code ? ' (' + checkout.discount_code + ')' : ''),
+              '−' + formatUsdCents(discount)
+            );
+          }
+          html += row(shippingLabel(order) + ' shipping', formatUsdCents(shippingFee));
+        }
+      }
+    }
+    var currency = String(order.currency || 'usd').toUpperCase();
+    return (
+      html +
+      '<div class="order-total"><dt>Total paid</dt><dd>' +
+      escapeHtml(
+        currency === 'USD' ? formatUsdCents(total) : currency + ' ' + (total / 100).toFixed(2)
+      ) +
+      '</dd></div>'
+    );
+  }
+
+  function openLightbox(src, label) {
+    var opener = document.activeElement;
+    var dialog = document.createElement('dialog');
+    dialog.className = 'order-lightbox';
+    dialog.setAttribute('aria-label', label);
+    dialog.innerHTML =
+      '<button type="button" class="order-lightbox-close" aria-label="Close">×</button>' +
+      '<img src="' + escapeHtml(src) + '" alt="' + escapeHtml(label) + '" />' +
+      '<p>' + escapeHtml(label) +
+      ' · <a href="' + escapeHtml(src) + '" target="_blank" rel="noopener">Open original</a></p>';
+    dialog.addEventListener('click', function (e) {
+      if (e.target === dialog || e.target.closest('.order-lightbox-close')) dialog.close();
+    });
+    dialog.addEventListener('close', function () {
+      dialog.remove();
+      if (opener && opener.focus) opener.focus();
+    });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+
+  function bindDetailExtras(order) {
+    container.querySelectorAll('.order-zoom').forEach(function (btn) {
+      var img = btn.querySelector('img');
+      var fallbacks = (img.getAttribute('data-fallbacks') || '').split('|').filter(Boolean);
+      function nextSource() {
+        if (fallbacks.length) img.src = fallbacks.shift();
+        else btn.hidden = true;
+      }
+      img.addEventListener('error', nextSource);
+      if (img.complete && !img.naturalWidth) nextSource();
+      btn.addEventListener('click', function () {
+        openLightbox(img.src, btn.getAttribute('data-label'));
+      });
+    });
+    var copyBtn = document.getElementById('orderCopyAddress');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var text = addressLines(order).concat(order.customer_phone || []).join('\n');
+        Promise.resolve()
+          .then(function () {
+            return navigator.clipboard.writeText(text);
+          })
+          .then(
+            function () {
+              copyBtn.textContent = 'Copied';
+            },
+            function () {
+              copyBtn.textContent = 'Copy failed';
+            }
+          )
+          .then(function () {
+            setTimeout(function () {
+              copyBtn.textContent = 'Copy address';
+            }, 1600);
+          });
+      });
+    }
+  }
+
+  function loadShippingNote(order) {
+    var orderId = order.id;
     fetch('/api/admin/orders/' + encodeURIComponent(orderId) + '/shipping')
       .then(function (r) {
         return r.ok ? r.json() : null;
       })
       .then(function (data) {
         if (!data) return;
+        var priceEl = document.getElementById('orderPriceRows');
+        if (priceEl && data.checkout) priceEl.innerHTML = priceRows(order, data.checkout);
         var carrierEl = document.getElementById('orderCarrier');
         if (carrierEl && data.carrier) carrierEl.value = data.carrier;
         var note = document.getElementById('orderShippingNote');
@@ -316,7 +540,7 @@ window.renderAdminorders = function (container) {
           formatUsdCents(o.amount_total_cents) +
           '</td>' +
           '<td>' +
-          escapeHtml(o.shipping_method || '—') +
+          shippingBadge(o) +
           '</td>' +
           '<td>' +
           escapeHtml(o.payment_method || 'Card') +
@@ -364,60 +588,17 @@ window.renderAdminorders = function (container) {
       return;
     }
 
-    var shipping = formatAddress([
-      order.shipping_address,
-      order.city,
-      order.state,
-      order.postcode,
-      order.country
-    ]);
+    // Billing is only stored on some orders. Never present the shipping address as billing.
     var billing = formatAddress([
-      order.billing_address || order.shipping_address,
-      order.billing_city || order.city,
-      order.billing_state || order.state,
-      order.billing_postcode || order.postcode,
-      order.billing_country || order.country
+      order.billing_address,
+      order.billing_city,
+      order.billing_state,
+      order.billing_postcode,
+      countryName(order.billing_country)
     ]);
-
-    var itemsHtml = '';
-    if (Array.isArray(order.line_items) && order.line_items.length) {
-      itemsHtml = order.line_items
-        .map(function (li) {
-          var slug = li.productSlug || li.slug || '';
-          var name = li.name || productLabel({ product_slug: slug, size: li.size, quantity: li.quantity });
-          return (
-            '<tr><td class="admin-cell-thumb">' +
-            (slug
-              ? '<img src="/Image/' +
-                escapeHtml(slug) +
-                '-1.webp" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'" />'
-              : '') +
-            '</td><td>' +
-            escapeHtml(name) +
-            '</td><td>' +
-            escapeHtml(li.size || '—') +
-            '</td><td>' +
-            escapeHtml(li.quantity || 1) +
-            '</td></tr>'
-          );
-        })
-        .join('');
-    } else {
-      itemsHtml =
-        '<tr><td class="admin-cell-thumb">' +
-        (order.product_slug
-          ? '<img src="/Image/' +
-            escapeHtml(order.product_slug) +
-            '-1.webp" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'" />'
-          : '') +
-        '</td><td>' +
-        escapeHtml(productLabel(order)) +
-        '</td><td>' +
-        escapeHtml(order.size || '—') +
-        '</td><td>' +
-        escapeHtml(order.quantity || 1) +
-        '</td></tr>';
-    }
+    var isPaypal = /^paypal/i.test(order.stripe_session_id || '');
+    var units = unitCount(order);
+    var pay = paymentStatus(order);
 
     container.innerHTML =
       '<div class="admin-page-header">' +
@@ -425,21 +606,51 @@ window.renderAdminorders = function (container) {
       backLink('orders', 'Orders') +
       '<h2 class="admin-page-title">Order ' +
       escapeHtml(orderNumber(order)) +
-      '</h2></div>' +
+      '</h2><p class="admin-muted order-placed">Placed ' +
+      escapeHtml(formatDateTime(order.created_at)) +
+      (order.test_mode ? ' <span class="admin-badge admin-badge-processing">Test order</span>' : '') +
+      '</p></div>' +
       '<div class="admin-page-actions">' +
       '<a class="admin-btn-secondary" href="/receipt.html?id=' +
       encodeURIComponent(order.stripe_session_id || '') +
       '" target="_blank" rel="noopener">Receipt</a>' +
       '</div></div>' +
-      '<div class="admin-detail-grid">' +
+      '<div class="order-summary">' +
+      summaryCell('Shipping', shippingBadge(order), isPriority(order) ? 'is-priority' : '') +
+      summaryCell('Fulfillment', '<span id="orderSummaryStatus">' + escapeHtml(order.fulfillment_status || 'unfulfilled') + '</span>') +
+      summaryCell('Ship to', escapeHtml(countryName(order.country) || 'Not recorded')) +
+      summaryCell('Items', orderItems(order)[0].unrecorded ? 'Not recorded' : units + (units === 1 ? ' piece' : ' pieces')) +
+      summaryCell('Payment', '<span class="admin-badge ' + badgeClass(pay) + '">' + escapeHtml(pay) + '</span>') +
+      '</div>' +
+      '<div class="admin-detail-grid order-detail-grid">' +
+      section('Products', orderItems(order).map(itemHtml).join(''), 'admin-detail-card--wide') +
+      section(
+        'Ship To',
+        '<address class="order-address">' +
+          (addressLines(order).map(escapeHtml).join('<br>') || 'Not recorded') +
+          '</address><dl class="admin-dl">' +
+          row('Phone', order.customer_phone) +
+          row('Email', order.customer_email) +
+          row('Billing address', billing === '—' ? 'Not recorded' : billing) +
+          '</dl><button type="button" class="admin-btn-secondary order-copy" id="orderCopyAddress">Copy address</button>'
+      ) +
+      section(
+        'Payment',
+        '<dl class="admin-dl order-prices" id="orderPriceRows">' +
+          priceRows(order, null) +
+          '</dl><dl class="admin-dl">' +
+          row('Paid with', order.payment_method || (isPaypal ? 'PayPal' : 'Stripe')) +
+          (order.refund_status && order.refund_status !== 'none' ? row('Refund', order.refund_status) : '') +
+          '</dl><details class="order-refs"><summary>Payment reference IDs</summary><dl class="admin-dl">' +
+          row(isPaypal ? 'PayPal reference' : 'Stripe session', order.stripe_session_id) +
+          row('Payment intent', order.stripe_payment_intent) +
+          '</dl></details>'
+      ) +
       section(
         'Shipping & Tracking',
         '<div id="orderShipSteps">' +
           shipStepsHtml(order.fulfillment_status) +
           '</div>' +
-          '<dl class="admin-dl">' +
-          row('Shipping Method', order.shipping_method) +
-          '</dl>' +
           '<div class="ship-form">' +
           '<div class="admin-form-group"><label for="orderCarrier">Carrier</label>' +
           '<select id="orderCarrier">' +
@@ -474,56 +685,16 @@ window.renderAdminorders = function (container) {
         'admin-detail-card--wide'
       ) +
       section(
-        'Customer Information',
-        '<dl class="admin-dl">' +
-          row('Name', order.customer_name) +
-          row('Email', order.customer_email) +
-          row('Phone', order.customer_phone) +
-          '</dl>'
-      ) +
-      section('Shipping Address', '<p>' + escapeHtml(shipping) + '</p>') +
-      section('Billing Address', '<p>' + escapeHtml(billing) + '</p>') +
-      section(
-        'Products Purchased',
-        '<div class="admin-table-wrap"><table class="admin-table"><thead><tr><th></th><th>Product</th><th>Size</th><th>Qty</th></tr></thead><tbody>' +
-          itemsHtml +
-          '</tbody></table></div>'
-      ) +
-      section(
-        'Payment Information',
-        '<dl class="admin-dl">' +
-          row('Total', formatUsdCents(order.amount_total_cents)) +
-          row('Currency', (order.currency || 'usd').toUpperCase()) +
-          row('Payment Status', paymentStatus(order)) +
-          row('Payment Method', order.payment_method || 'Card') +
-          row('Refund Status', order.refund_status || 'none') +
-          row('Stripe Session', order.stripe_session_id) +
-          row('Payment Intent', order.stripe_payment_intent) +
-          '</dl>'
-      ) +
-      section(
-        'Order Timeline',
-        '<ul class="admin-timeline">' +
-          '<li><strong>Created</strong><span>' +
-          escapeHtml(formatDateTime(order.created_at)) +
-          '</span></li>' +
-          '<li><strong>Payment</strong><span>' +
-          escapeHtml(paymentStatus(order)) +
-          '</span></li>' +
-          '<li><strong>Fulfillment</strong><span>' +
-          escapeHtml(order.fulfillment_status || 'unfulfilled') +
-          '</span></li>' +
-          '</ul>'
-      ) +
-      section(
         'Internal Notes',
         '<textarea id="orderNotes" rows="4" placeholder="Private notes for your team…">' +
           escapeHtml(order.internal_notes || '') +
-          '</textarea>'
+          '</textarea><p class="admin-muted">Saved together with Save &amp; notify above.</p>',
+        'admin-detail-card--wide'
       ) +
       '<div id="customOrderSection" class="admin-card admin-detail-card" hidden><h3>Custom Order</h3><div id="customOrderBody"></div></div>' +
       '</div>';
 
+    bindDetailExtras(order);
     loadCustomOrderSection(order);
 
     var saveBtn = document.getElementById('orderSaveBtn');
@@ -579,12 +750,14 @@ window.renderAdminorders = function (container) {
             var statusEl = document.getElementById('orderFulfillment');
             if (statusEl) statusEl.value = res.body.order.fulfillment_status;
             syncResendLabel();
+            var summaryStatus = document.getElementById('orderSummaryStatus');
+            if (summaryStatus) summaryStatus.textContent = res.body.order.fulfillment_status;
             var steps = document.getElementById('orderShipSteps');
             if (steps) steps.innerHTML = shipStepsHtml(statusEl.value);
           }
           var email = res.body.email || {};
           if (msg) msg.textContent = email.reason || 'Saved.';
-          loadShippingNote(order.id);
+          loadShippingNote(order);
         })
         .catch(function (err) {
           if (saveBtn) saveBtn.disabled = false;
@@ -631,7 +804,7 @@ window.renderAdminorders = function (container) {
           });
       });
     }
-    loadShippingNote(order.id);
+    loadShippingNote(order);
   }
 
   function loadCustomOrderSection(order) {
@@ -738,6 +911,18 @@ window.renderAdminorders = function (container) {
         });
       })
       .catch(function () {});
+  }
+
+  function summaryCell(label, valueHtml, extraClass) {
+    return (
+      '<div class="order-summary-cell' +
+      (extraClass ? ' ' + extraClass : '') +
+      '"><span>' +
+      label +
+      '</span><strong>' +
+      valueHtml +
+      '</strong></div>'
+    );
   }
 
   function section(title, body, extraClass) {
