@@ -670,7 +670,7 @@ app.post(
       let customer = extractOrderCustomerFields(session);
       if (supabase) {
         try {
-          const persisted = await persistPaidCheckoutSession(session);
+          const persisted = await persistPaidCheckoutSession(session, { fromWebhook: true });
           if (persisted && persisted.customer) customer = persisted.customer;
         } catch (e) {
           console.error('Supabase orders persist exception:', e);
@@ -2714,11 +2714,32 @@ function extractOrderCustomerFields(session) {
   };
 }
 
+/** Email the order confirmation right after payment. Never blocks the order itself. */
+async function emailOrderConfirmation(stripeSessionId) {
+  try {
+    const lookup = await supabase
+      .from('orders')
+      .select('*')
+      .eq('stripe_session_id', stripeSessionId)
+      .maybeSingle();
+    if (lookup.error) throw lookup.error;
+    const ShippingNotice = require('./lib/shipping-notice.js');
+    const result = await ShippingNotice.sendOrderConfirmationOnce(
+      supabase,
+      lookup.data,
+      process.env
+    );
+    if (!result.sent) console.log('order confirmation not sent:', result.reason);
+  } catch (err) {
+    console.error('order confirmation email:', err && err.message ? err.message : err);
+  }
+}
+
 /**
  * Persist a paid Checkout Session into orders (idempotent upsert).
  * Used by Stripe webhook and by /api/checkout-session as a webhook fallback.
  */
-async function persistPaidCheckoutSession(session) {
+async function persistPaidCheckoutSession(session, options) {
   if (!supabase || !session || !session.id) {
     return { ok: false, skipped: true, reason: 'not_ready' };
   }
@@ -2799,6 +2820,13 @@ async function persistPaidCheckoutSession(session) {
   if (error) {
     console.error('Supabase upsert orders error:', error);
     return { ok: false, error: error };
+  }
+
+  // Buyers can reopen the confirmation page long after paying, so that path only
+  // emails for a checkout from the last day. Webhooks always mean a new payment.
+  const isRecent = !!session.created && Date.now() - session.created * 1000 < 24 * 60 * 60 * 1000;
+  if ((options && options.fromWebhook) || isRecent) {
+    await emailOrderConfirmation(session.id);
   }
 
   try {
@@ -3546,6 +3574,7 @@ app.post('/api/paypal/capture-order', async (req, res) => {
       cartId: body.cartId || null,
       checkoutSnapshotId: customId
     });
+    await emailOrderConfirmation(paypalSyntheticSessionId(paypalOrderId));
 
     const { data: orderRow } = await supabase
       .from('orders')
