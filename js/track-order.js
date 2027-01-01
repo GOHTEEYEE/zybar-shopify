@@ -89,7 +89,7 @@
       })
       .join('');
 
-    var number = esc(order.trackingNumber || '—');
+    var number = esc(order.trackingNumber || 'Available once shipped');
     var numberHtml = order.trackingUrl
       ? '<a href="' + esc(order.trackingUrl) + '" target="_blank" rel="noopener">' + number + '</a>'
       : number;
@@ -126,6 +126,7 @@
       itemsHtml +
       '</section>' +
       '<section><h3>Shipment</h3><dl class="track-order-dl">' +
+      (order.orderNumber ? '<div><dt>Order number</dt><dd>' + esc(order.orderNumber) + '</dd></div>' : '') +
       '<div><dt>Tracking number</dt><dd>' +
       numberHtml +
       '</dd></div>' +
@@ -156,7 +157,7 @@
     ).trim();
 
     if (!email || !trackingNumber) {
-      setStatus('Please enter your email and tracking number.', true);
+      setStatus('Please enter your email and your order or tracking number.', true);
       return;
     }
     if (!isValidEmail(email)) {
@@ -187,7 +188,7 @@
       .then(function (result) {
         if (!result.ok || !result.json || !result.json.ok) {
           setStatus(
-            (result.json && result.json.error) || 'Incorrect email or tracking number.',
+            (result.json && result.json.error) || 'Incorrect email, order number or tracking number.',
             true
           );
           return;

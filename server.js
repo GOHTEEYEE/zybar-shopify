@@ -668,16 +668,18 @@ app.post(
         session.payment_status === 'no_payment_required';
 
       let customer = extractOrderCustomerFields(session);
-      if (supabase) {
-        try {
-          const persisted = await persistPaidCheckoutSession(session, { fromWebhook: true });
-          if (persisted && persisted.customer) customer = persisted.customer;
-        } catch (e) {
-          console.error('Supabase orders persist exception:', e);
-        }
-      } else {
-        console.warn('Supabase client not configured; skipping order persistence.');
+      let persisted = null;
+      try {
+        persisted = await persistPaidCheckoutSession(session, { fromWebhook: true });
+      } catch (e) {
+        console.error('Supabase orders persist exception:', e);
       }
+      if (!persisted || !persisted.ok) {
+        // The buyer has paid but the order is not saved. A non-2xx reply makes
+        // Stripe send the event again; every step above is safe to repeat.
+        return res.status(500).json({ error: 'Could not save the order' });
+      }
+      if (persisted.customer) customer = persisted.customer;
 
       // Meta Conversions API — server Purchase (deduped with browser via event_id).
       // Only when actually paid: delayed methods fire "completed" while unpaid,
@@ -703,6 +705,18 @@ app.post(
         } catch (capiErr) {
           console.error('Meta CAPI error:', capiErr && capiErr.message ? capiErr.message : capiErr);
         }
+      }
+      if (persisted.confirmation && persisted.confirmation.retry) {
+        return res.status(500).json({ error: 'Order saved, but the confirmation email failed' });
+      }
+    }
+
+    if (event.type === 'charge.refunded') {
+      try {
+        await recordStripeRefund(String((event.data.object && event.data.object.id) || ''));
+      } catch (err) {
+        console.error('Stripe refund sync:', err && err.message ? err.message : err);
+        return res.status(500).json({ error: 'Could not record the refund' });
       }
     }
 
@@ -892,6 +906,12 @@ app.all('/api/cron/execute-journey-queue', async (req, res) => {
   }
   if (!supabase) return res.status(503).json({ error: 'Journey engine is unavailable.' });
   try {
+    let confirmations = null;
+    try {
+      confirmations = await sendMissingConfirmations();
+    } catch (err) {
+      console.error('missing confirmations:', err && err.message ? err.message : err);
+    }
     const JourneyEngine = require('./lib/journey-engine.js');
     const q = req.query || {};
     const body = req.body || {};
@@ -899,9 +919,12 @@ app.all('/api/cron/execute-journey-queue', async (req, res) => {
       limit: Number(body.limit || q.limit) || 25,
       promote_limit: Number(body.promote_limit || q.promote_limit) || 50,
       // Cap cron work per tick to stay within serverless time limits.
-      max_rounds: Number(body.max_rounds || q.max_rounds) || 4
+      max_rounds: Number(body.max_rounds || q.max_rounds) || 4,
+      // The cron runs once a day at a slightly different minute. Without this,
+      // a step due "in one day" is often minutes short and slips a whole day.
+      early_ms: 90 * 60 * 1000
     });
-    return res.json({ ok: true, result: result });
+    return res.json({ ok: true, result: result, confirmations: confirmations });
   } catch (err) {
     console.error('execute-journey-queue:', err && err.message);
     return res.status(500).json({ error: err.message || 'Journey queue execute failed' });
@@ -1715,10 +1738,17 @@ app.post('/api/contact', async (req, res) => {
     return res.status(500).json({ error: 'Unable to submit inquiry. Please try again.' });
   }
 
+  try {
+    const InquiryReply = require('./lib/inquiry-reply.js');
+    await InquiryReply.notifyStore(supabase, row, process.env);
+  } catch (err) {
+    console.error('inquiry notification:', err && err.message ? err.message : err);
+  }
+
   return res.json({ ok: true, id: row.id, supabaseSaved: supabaseSaved });
 });
 
-// ----- Public order tracking (email + tracking number must match) -----
+// ----- Public order tracking (email + tracking number or order number must match) -----
 app.post('/api/track-order', async (req, res) => {
   const body = req.body || {};
   const email = String(body.email || '')
@@ -1728,27 +1758,31 @@ app.post('/api/track-order', async (req, res) => {
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   if (!email || !trackingNumber || !emailRegex.test(email)) {
-    return res.status(400).json({ error: 'Please provide a valid email and tracking number.' });
+    return res.status(400).json({ error: 'Please provide a valid email and order or tracking number.' });
   }
   if (!supabase) {
     return res.status(503).json({ error: 'Order tracking is temporarily unavailable.' });
   }
 
   const incorrect = () =>
-    res.status(404).json({ ok: false, error: 'Incorrect email or tracking number.' });
+    res.status(404).json({ ok: false, error: 'Incorrect email, order number or tracking number.' });
 
   try {
-    const escaped = trackingNumber
-      .replace(/\\/g, '\\\\')
-      .replace(/%/g, '\\%')
-      .replace(/_/g, '\\_');
-    const { data, error } = await supabase
+    const escapeLike = (value) =>
+      value.replace(/\\/g, '\\\\').replace(/%/g, '\\%').replace(/_/g, '\\_');
+    // Before shipping there is no tracking number, so the order number works too.
+    const orderNumberInput = /^#?ZY-?([A-Z0-9]{6})$/i.exec(trackingNumber);
+    const wantedOrder = orderNumberInput ? 'ZY-' + orderNumberInput[1].toUpperCase() : '';
+    let lookup = supabase
       .from('orders')
       .select(
-        'id,customer_email,customer_name,product_slug,size,quantity,line_items,status,fulfillment_status,tracking_number,shipping_method,shipping_address,city,state,postcode,country,created_at'
+        'id,stripe_session_id,paypal_order_id,customer_email,customer_name,product_slug,size,quantity,line_items,status,fulfillment_status,tracking_number,shipping_method,shipping_address,city,state,postcode,country,created_at'
       )
-      .ilike('tracking_number', escaped)
-      .limit(5);
+      .order('created_at', { ascending: false });
+    lookup = wantedOrder
+      ? lookup.ilike('customer_email', escapeLike(email)).limit(50)
+      : lookup.ilike('tracking_number', escapeLike(trackingNumber)).limit(5);
+    const { data, error } = await lookup;
 
     if (error) {
       console.error('track-order lookup error:', error);
@@ -1762,7 +1796,10 @@ app.post('/api/track-order', async (req, res) => {
         .trim()
         .toLowerCase();
       const rowTrack = String(rows[i].tracking_number || '').trim();
-      if (rowEmail === email && rowTrack.toLowerCase() === trackingNumber.toLowerCase()) {
+      const numberMatches = wantedOrder
+        ? formatOrderNumber(rows[i].stripe_session_id || rows[i].paypal_order_id) === wantedOrder
+        : rowTrack.toLowerCase() === trackingNumber.toLowerCase();
+      if (rowEmail === email && numberMatches) {
         match = rows[i];
         break;
       }
@@ -1813,6 +1850,7 @@ app.post('/api/track-order', async (req, res) => {
     return res.json({
       ok: true,
       order: {
+        orderNumber: formatOrderNumber(match.stripe_session_id || match.paypal_order_id),
         fulfillmentStatus: match.fulfillment_status || 'unfulfilled',
         trackingNumber: match.tracking_number,
         carrier: carrier,
@@ -2714,24 +2752,78 @@ function extractOrderCustomerFields(session) {
   };
 }
 
-/** Email the order confirmation right after payment. Never blocks the order itself. */
+/**
+ * Email the order confirmation right after payment. Never throws.
+ * `retry` means a later attempt could work, e.g. the mail provider was down.
+ */
 async function emailOrderConfirmation(stripeSessionId) {
-  try {
-    const lookup = await supabase
-      .from('orders')
-      .select('*')
-      .eq('stripe_session_id', stripeSessionId)
-      .maybeSingle();
-    if (lookup.error) throw lookup.error;
-    const ShippingNotice = require('./lib/shipping-notice.js');
-    const result = await ShippingNotice.sendOrderConfirmationOnce(
-      supabase,
-      lookup.data,
-      process.env
-    );
-    if (!result.sent) console.log('order confirmation not sent:', result.reason);
-  } catch (err) {
-    console.error('order confirmation email:', err && err.message ? err.message : err);
+  const ShippingNotice = require('./lib/shipping-notice.js');
+  let failure = null;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
+    try {
+      const lookup = await supabase
+        .from('orders')
+        .select('*')
+        .eq('stripe_session_id', stripeSessionId)
+        .maybeSingle();
+      if (lookup.error) throw lookup.error;
+      const result = await ShippingNotice.sendOrderConfirmationOnce(
+        supabase,
+        lookup.data,
+        process.env
+      );
+      if (!result.sent) console.log('order confirmation not sent:', result.reason);
+      return result;
+    } catch (err) {
+      failure = err;
+      // A rejected address fails the same way every time.
+      if (/validation|invalid/i.test(String(err && err.code))) break;
+    }
+  }
+  console.error('order confirmation email:', failure && failure.message ? failure.message : failure);
+  return {
+    sent: false,
+    reason: 'failed',
+    retry: !/validation|invalid/i.test(String(failure && failure.code))
+  };
+}
+
+/** Daily safety net for paid orders whose confirmation never went out. */
+async function sendMissingConfirmations() {
+  const since = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
+  const recent = await supabase
+    .from('orders')
+    .select('stripe_session_id')
+    .in('status', ['paid', 'no_payment_required'])
+    .gte('created_at', since)
+    .limit(50);
+  if (recent.error) throw recent.error;
+  let sent = 0;
+  for (const row of recent.data || []) {
+    const result = await emailOrderConfirmation(row.stripe_session_id);
+    if (result.sent) sent += 1;
+  }
+  return { checked: (recent.data || []).length, sent: sent };
+}
+
+/** Copy a Stripe refund onto the order and stop its post-purchase emails. */
+async function recordStripeRefund(chargeId) {
+  if (!stripe || !supabase) throw new Error('Stripe or database is not configured');
+  if (!chargeId.startsWith('ch_') && !chargeId.startsWith('py_')) return;
+  // Ask Stripe rather than trusting the event body, as with checkout sessions.
+  const charge = await stripe.charges.retrieve(chargeId, {}, { timeout: 10000 });
+  if (!charge.payment_intent || !charge.amount_refunded) return;
+  const update = await supabase
+    .from('orders')
+    .update({ refund_status: charge.refunded ? 'full' : 'partial' })
+    .eq('stripe_payment_intent', String(charge.payment_intent))
+    .select('*');
+  if (update.error) throw update.error;
+  const order = (update.data || [])[0];
+  if (order && charge.refunded && order.customer_email) {
+    const JourneyEngine = require('./lib/journey-engine.js');
+    await JourneyEngine.stopPurchaseJourney(supabase, order.customer_email);
   }
 }
 
@@ -2745,10 +2837,6 @@ async function persistPaidCheckoutSession(session, options) {
   }
   const customer = extractOrderCustomerFields(session);
   const amount = typeof session.amount_total === 'number' ? session.amount_total : 0;
-  const quantity =
-    session.metadata && session.metadata.quantity
-      ? parseInt(session.metadata.quantity, 10) || 1
-      : 1;
   const shippingMethod =
     session.metadata && session.metadata.shippingMethod
       ? String(session.metadata.shippingMethod)
@@ -2763,6 +2851,11 @@ async function persistPaidCheckoutSession(session, options) {
     console.warn('checkout snapshot resolve:', snapErr && snapErr.message);
     lineItems = null;
   }
+  const quantity = lineItems
+    ? lineItems.reduce(function (sum, item) {
+        return sum + (Number(item && item.quantity) || 1);
+      }, 0)
+    : parseInt(session.metadata && session.metadata.quantity, 10) || 1;
 
   const baseOrder = {
     stripe_session_id: session.id,
@@ -2822,12 +2915,19 @@ async function persistPaidCheckoutSession(session, options) {
     return { ok: false, error: error };
   }
 
+  return finishPaidOrder(session, customer, amount, options);
+}
+
+/**
+ * Everything that follows a saved paid order, for Stripe and PayPal alike.
+ * PayPal passes a session-shaped object. Safe to run more than once per order.
+ */
+async function finishPaidOrder(session, customer, amount, options) {
   // Buyers can reopen the confirmation page long after paying, so that path only
   // emails for a checkout from the last day. Webhooks always mean a new payment.
   const isRecent = !!session.created && Date.now() - session.created * 1000 < 24 * 60 * 60 * 1000;
-  if ((options && options.fromWebhook) || isRecent) {
-    await emailOrderConfirmation(session.id);
-  }
+  const isNewPayment = !!(options && options.fromWebhook) || isRecent;
+  const confirmation = isNewPayment ? await emailOrderConfirmation(session.id) : null;
 
   try {
     const snapId =
@@ -2923,7 +3023,8 @@ async function persistPaidCheckoutSession(session, options) {
       (session.customer_details && session.customer_details.email) ||
       (session.customer_email) ||
       null;
-    if (email) {
+    // Reopening an old confirmation page must not restart the thank-you series.
+    if (email && isNewPayment) {
       const BrandAnalytics = require('./lib/brand-analytics.js');
       const metaCollection =
         session.metadata && session.metadata.collection
@@ -2995,7 +3096,7 @@ async function persistPaidCheckoutSession(session, options) {
     );
   }
 
-  return { ok: true, customer: customer, amount_cents: amount };
+  return { ok: true, customer: customer, amount_cents: amount, confirmation: confirmation };
 }
 
 async function getPaymentMethodLabel(paymentIntentId) {
@@ -3512,7 +3613,14 @@ app.post('/api/paypal/capture-order', async (req, res) => {
     return res.status(400).json({ error: 'orderId is required' });
   }
   try {
-    const captured = await PayPal.captureOrder(paypalOrderId);
+    let captured;
+    try {
+      captured = await PayPal.captureOrder(paypalOrderId);
+    } catch (captureErr) {
+      if (!PayPal.isAlreadyCaptured(captureErr)) throw captureErr;
+      // The money was taken on an earlier try whose reply never arrived.
+      captured = await PayPal.getOrder(paypalOrderId);
+    }
     if (!PayPal.capturePaid(captured)) {
       return res.status(402).json({
         error: 'PayPal payment not completed',
@@ -3552,7 +3660,13 @@ app.post('/api/paypal/capture-order', async (req, res) => {
     const customerEmail = form.email || payer.email || null;
     const customerPhone = form.phone || null;
 
-    await persistPayPalOrder({
+    const syntheticId = paypalSyntheticSessionId(paypalOrderId);
+    const alreadySaved = await supabase
+      .from('orders')
+      .select('id')
+      .eq('stripe_session_id', syntheticId)
+      .maybeSingle();
+    const paypalOrderDetails = {
       paypalOrderId: paypalOrderId,
       amountMajor: amountInfo.value,
       currency: amountInfo.currency,
@@ -3573,8 +3687,62 @@ app.post('/api/paypal/capture-order', async (req, res) => {
       sessionId: body.sessionId || null,
       cartId: body.cartId || null,
       checkoutSnapshotId: customId
-    });
-    await emailOrderConfirmation(paypalSyntheticSessionId(paypalOrderId));
+    };
+    // Never overwrite a saved order: a repeated request could carry other details.
+    if (!alreadySaved.data) {
+      let saveError = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          await persistPayPalOrder(paypalOrderDetails);
+          saveError = null;
+          break;
+        } catch (err) {
+          saveError = err;
+        }
+      }
+      if (saveError) {
+        // The buyer has paid, so an error page here would invite a second payment.
+        console.error('PayPal order paid but not saved:', paypalOrderId, saveError.message);
+        try {
+          const ShippingNotice = require('./lib/shipping-notice.js');
+          await ShippingNotice.alertUnsavedOrder(paypalOrderDetails, process.env);
+        } catch (alertErr) {
+          console.error('unsaved order alert:', alertErr && alertErr.message);
+        }
+      } else {
+        try {
+          const firstItem = lineItems[0] || {};
+          await finishPaidOrder(
+            {
+              id: syntheticId,
+              created: Math.floor(Date.now() / 1000),
+              payment_status: 'paid',
+              customer_details: { email: customerEmail, name: customerName },
+              metadata: {
+                cartId: body.cartId || null,
+                visitorId: body.visitorId || null,
+                analyticsSessionId: body.sessionId || null,
+                uploadSessionId: (snapshot && snapshot.upload_session_id) || null,
+                checkoutSnapshotId: customId,
+                collection: body.collection || null,
+                productSlug: firstItem.productSlug || firstItem.slug || null
+              }
+            },
+            {
+              customer_email: customerEmail,
+              customer_name: customerName,
+              customer_phone: customerPhone,
+              city: paypalOrderDetails.city,
+              country: paypalOrderDetails.country
+            },
+            Math.round(Number(amountInfo.value || 0) * 100),
+            { fromWebhook: true }
+          );
+        } catch (finishErr) {
+          console.error('PayPal order follow-up:', finishErr && finishErr.message);
+        }
+      }
+    }
 
     const { data: orderRow } = await supabase
       .from('orders')
@@ -4538,11 +4706,12 @@ app.post('/api/create-checkout-session', async (req, res) => {
   }
   metadata.checkoutSnapshotId = String(checkoutSnapshotId);
 
-  const totalQty = stripeLineItems.reduce(function (sum, item) {
-    return sum + (Number(item.quantity) || 0);
+  // Count products only: stripeLineItems also holds the shipping line.
+  const totalQty = variantDetails.reduce(function (sum, item) {
+    return sum + (Number(item.quantity) || 1);
   }, 0);
   metadata.quantity = String(totalQty);
-  metadata.cartItems = String(stripeLineItems.length);
+  metadata.cartItems = String(variantDetails.length);
   if (visitorId) metadata.visitorId = CheckoutSnapshots.truncateMeta(visitorId, 80);
   if (sessionId) metadata.analyticsSessionId = CheckoutSnapshots.truncateMeta(sessionId, 80);
   if (cartId) metadata.cartId = CheckoutSnapshots.truncateMeta(cartId, 80);
