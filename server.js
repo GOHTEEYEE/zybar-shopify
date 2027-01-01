@@ -1512,12 +1512,53 @@ app.get('/api/reviews', async (req, res) => {
     }
     return res.json({
       source: 'supabase',
-      data: (result.data || []).map(mapReviewRow)
+      data: (result.data || []).map(function (row) {
+        const review = mapReviewRow(row);
+        // Link to the photo instead of sending it inside the JSON, so browsers can
+        // show the text first, load photos lazily and cache them.
+        if (review.id && /^data:image\//.test(review.image_data_url || '')) {
+          review.image_data_url = '/api/reviews/' + encodeURIComponent(review.id) + '/image';
+        }
+        return review;
+      })
     });
   } catch (e) {
     console.error('Supabase product_reviews fetch exception:', e);
     return res.status(500).json({ error: 'Unable to load reviews.' });
   }
+});
+
+/** Saved photos are often labelled JPEG whatever they are, so read the real type. */
+function sniffImageType(bytes) {
+  const head = bytes.subarray(0, 12).toString('latin1');
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+  if (head.slice(1, 4) === 'PNG') return 'image/png';
+  if (head.slice(0, 4) === 'RIFF' && head.slice(8, 12) === 'WEBP') return 'image/webp';
+  if (head.slice(4, 8) === 'ftyp' && /^avi[fs]/.test(head.slice(8, 12))) return 'image/avif';
+  return '';
+}
+
+app.get('/api/reviews/:id/image', async (req, res) => {
+  const id = Number(req.params.id);
+  if (!supabase || !Number.isSafeInteger(id) || id < 1) return res.status(404).end();
+  const result = await supabase
+    .from('product_reviews')
+    .select('image_data_url')
+    .eq('id', id)
+    .eq('status', 'approved')
+    .maybeSingle();
+  if (result.error) {
+    console.error('review image:', result.error.message);
+    return res.status(500).end();
+  }
+  const match = /^data:image\/[\w.+-]+;base64,(.+)$/s.exec((result.data && result.data.image_data_url) || '');
+  const bytes = match ? Buffer.from(match[1], 'base64') : Buffer.alloc(0);
+  const type = sniffImageType(bytes);
+  if (!type) return res.status(404).end();
+  res.set('Content-Type', type);
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+  return res.send(bytes);
 });
 
 app.post('/api/reviews', async (req, res) => {

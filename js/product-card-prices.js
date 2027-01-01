@@ -25,6 +25,9 @@
               pricing.calculateProductCompareAtPrice({ slug: slug, productSlug: slug, size: "30x45", powerType: "usb" })
             )
           : 0;
+      var card = el.closest(".product-card");
+      var imageLink = card && card.querySelector(".product-image-link");
+      if (imageLink) imageLink.classList.toggle("is-on-sale", compare > amount);
       if (compare > amount) {
         if (!compareEl) {
           compareEl = document.createElement("p");

@@ -56,7 +56,7 @@
     article.innerHTML =
       '<a class="trending-card-stage" href="' + href + '">' +
         '<img class="trending-card-img" src="' + imgSrc + '" alt="' + safeTitle + '" loading="lazy" width="990" height="990" onerror="if(/-on\\.webp$/i.test(this.src)){this.onerror=null;this.src=this.src.replace(/-on\\.webp$/i,\'-on.jpg\');}" />' +
-        '<span class="trending-sale-badge">Sale</span>' +
+        (prices.compare ? '<span class="trending-sale-badge">Sale</span>' : "") +
       "</a>" +
       '<div class="trending-card-meta">' +
         '<a class="trending-card-link" href="' + href + '">' +
@@ -328,7 +328,10 @@
         var data = results[0];
         var titleMap = results[1] || {};
         var pricing = results[2];
-        var products = data && Array.isArray(data.products) ? data.products : [];
+        // LUNEVA has its own storefront and no /Image/<slug>-1-on photos.
+        var products = (data && Array.isArray(data.products) ? data.products : []).filter(function (product) {
+          return product.collection !== "luneva";
+        });
         if (!products.length) return;
 
         var trendingProducts = pickRandomProducts(products, TRENDING_COUNT);

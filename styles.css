@@ -718,7 +718,7 @@ body.pdp-gallery-lightbox-open {
   height: 100%;
   max-width: 100%;
   max-height: 100%;
-  object-fit: contain;
+  object-fit: cover;
   object-position: center center;
   display: block;
   transform: none;
@@ -3161,7 +3161,7 @@ h2 {
   position: relative;
 }
 
-.product-image-link::after {
+.product-image-link.is-on-sale::after {
   content: "Sale";
   position: absolute;
   left: 0.5rem;
@@ -5775,7 +5775,7 @@ body:has(.pdp-sticky-bar) .site-footer {
   text-decoration: none;
 }
 
-.faq-page .about-lede a,
+.about-lede a,
 .faq-page .about-copy a,
 .faq-page .faq-acc-panel a {
   color: #fff;
@@ -7273,7 +7273,7 @@ body:has(.pdp-sticky-bar) .site-footer {
     padding: 0.3rem;
   }
 
-  .product-image-link::after {
+  .product-image-link.is-on-sale::after {
     left: 0.35rem;
     bottom: 0.35rem;
     font-size: 0.48rem;

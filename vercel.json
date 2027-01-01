@@ -53,11 +53,152 @@
     }
   ],
   "builds": [
-    { "src": "api/[...all].js", "use": "@vercel/node" },
-    { "src": "**/*", "use": "@vercel/static" }
+    {
+      "src": "api/[...all].js",
+      "use": "@vercel/node"
+    },
+    {
+      "src": "*.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "*.png",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "*.jpeg",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "favicon.ico",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "robots.txt",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "sitemap.xml",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "site.webmanifest",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "styles.css",
+      "use": "@vercel/static"
+    },
+    {
+      "src": ".well-known/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "about/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "account/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "admin/**/*.html",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "admin/**/*.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "admin/**/*.css",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "assets/email/manifest.json",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "cart/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "checkout/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "collections/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "css/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "js/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "lifestyle-gallery/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "luneva/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "policies/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "products/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "shared-gallery/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "Image/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "Poster/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "Video/**",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "lib/pricing-calc.js",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "data/products.json",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "data/countries.json",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "data/lifestyle-gallery.json",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "data/shared-gallery.json",
+      "use": "@vercel/static"
+    },
+    {
+      "src": "data/product-display-titles.json",
+      "use": "@vercel/static"
+    }
   ],
   "routes": [
-    { "src": "/api/(.*)", "dest": "/api/[...all].js" },
+    {
+      "src": "/api/(.*)",
+      "dest": "/api/[...all].js"
+    },
     {
       "src": "/.well-known/apple-developer-merchantid-domain-association",
       "dest": "/.well-known/apple-developer-merchantid-domain-association"
@@ -65,14 +206,70 @@
     {
       "src": "/LUNEVA",
       "status": 308,
-      "headers": { "Location": "/luneva/" }
+      "headers": {
+        "Location": "/luneva/"
+      }
     },
     {
       "src": "/LUNEVA/(.*)",
       "status": 308,
-      "headers": { "Location": "/luneva/$1" }
+      "headers": {
+        "Location": "/luneva/$1"
+      }
     },
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+    {
+      "src": "/(contact|track-order|customer-reviews|purchase-confirmation|receipt)/?",
+      "dest": "/$1.html"
+    },
+    {
+      "src": "/about/?",
+      "status": 308,
+      "headers": {
+        "Location": "/about/about-us.html"
+      }
+    },
+    {
+      "src": "/(?:products|collections)/?",
+      "status": 308,
+      "headers": {
+        "Location": "/collections/all/"
+      }
+    },
+    {
+      "src": "/policies/?",
+      "status": 308,
+      "headers": {
+        "Location": "/policies/faq.html"
+      }
+    },
+    {
+      "src": "/pages/contact/?",
+      "status": 308,
+      "headers": {
+        "Location": "/contact.html"
+      }
+    },
+    {
+      "src": "/account/(?:login|register)/?",
+      "status": 308,
+      "headers": {
+        "Location": "/account/"
+      }
+    },
+    {
+      "src": "/products/(dreamy-garden|cyan-blue|glowing-garden|starlit-garden)/?",
+      "status": 308,
+      "headers": {
+        "Location": "/products/luneva-$1/"
+      }
+    },
+    {
+      "handle": "filesystem"
+    },
+    {
+      "src": "/(.*)",
+      "status": 404,
+      "dest": "/404.html"
+    }
   ]
 }

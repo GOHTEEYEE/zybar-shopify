@@ -10,7 +10,7 @@
     { code: 'nl', label: 'Nederlands' }
   ];
 
-  var HERO_SRC = '/Poster/popup-garage-hero.png';
+  var HERO_SRC = '/Poster/popup-garage-hero.webp';
   var EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   function detectLanguage() {
